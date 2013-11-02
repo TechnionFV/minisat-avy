@@ -42,8 +42,8 @@ static DoubleOption opt_simp_garbage_frac(_cat, "simp-gc-frac", "The fraction of
 //=================================================================================================
 // Constructor/Destructor:
 
-
-SimpSolver::SimpSolver() :
+template <typename T>
+SimpSolver<T>::SimpSolver() :
     grow               (opt_grow)
   , clause_lim         (opt_clause_lim)
   , subsumption_lim    (opt_subsumption_lim)
@@ -56,25 +56,25 @@ SimpSolver::SimpSolver() :
   , eliminated_vars    (0)
   , elimorder          (1)
   , use_simplification (true)
-  , occurs             (ClauseDeleted(ca))
+    , occurs             (ClauseDeleted(T::ca))
   , elim_heap          (ElimLt(n_occ))
   , bwdsub_assigns     (0)
   , n_touched          (0)
 {
     vec<Lit> dummy(1,lit_Undef);
-    ca.extra_clause_field = true; // NOTE: must happen before allocating the dummy clause below.
-    bwdsub_tmpunit        = ca.alloc(dummy);
-    remove_satisfied      = false;
+    T::ca.extra_clause_field = true; // NOTE: must happen before allocating the dummy clause below.
+    bwdsub_tmpunit        = T::ca.alloc(dummy);
+    T::remove_satisfied      = false;
 }
 
-
-SimpSolver::~SimpSolver()
+template <typename T>
+SimpSolver<T>::~SimpSolver()
 {
 }
 
-
-Var SimpSolver::newVar(bool sign, bool dvar) {
-    Var v = Solver::newVar(sign, dvar);
+template <typename T>
+Var SimpSolver<T>::newVar(bool sign, bool dvar) {
+    Var v = T::newVar(sign, dvar);
 
     frozen    .push((char)false);
     eliminated.push((char)false);
@@ -89,8 +89,8 @@ Var SimpSolver::newVar(bool sign, bool dvar) {
     return v; }
 
 
-
-lbool SimpSolver::solve_(bool do_simp, bool turn_off_simp)
+template <typename T>
+lbool SimpSolver<T>::solve_(bool do_simp, bool turn_off_simp)
 {
     vec<Var> extra_frozen;
     lbool    result = l_True;
@@ -98,9 +98,9 @@ lbool SimpSolver::solve_(bool do_simp, bool turn_off_simp)
     do_simp &= use_simplification;
 
     if (do_simp){
-        // Assumptions must be temporarily frozen to run variable elimination:
-        for (int i = 0; i < assumptions.size(); i++){
-            Var v = var(assumptions[i]);
+        // T::Assumptions must be temporarily frozen to run variable elimination:
+        for (int i = 0; i < T::assumptions.size(); i++){
+            Var v = var(T::assumptions[i]);
 
             // If an assumption has been eliminated, remember it.
             assert(!isEliminated(v));
@@ -115,15 +115,15 @@ lbool SimpSolver::solve_(bool do_simp, bool turn_off_simp)
     }
 
     if (result == l_True)
-        result = Solver::solve_();
-    else if (verbosity >= 1)
+        result = T::solve_();
+    else if (T::verbosity >= 1)
         printf("===============================================================================\n");
 
     if (result == l_True)
         extendModel();
 
     if (do_simp)
-        // Unfreeze the assumptions that were frozen:
+        // Unfreeze the T::assumptions that were frozen:
         for (int i = 0; i < extra_frozen.size(); i++)
             setFrozen(extra_frozen[i], false);
 
@@ -131,25 +131,25 @@ lbool SimpSolver::solve_(bool do_simp, bool turn_off_simp)
 }
 
 
-
-bool SimpSolver::addClause_(vec<Lit>& ps)
+template <typename T>
+bool SimpSolver<T>::addClause_(vec<Lit>& ps)
 {
 #ifndef NDEBUG
     for (int i = 0; i < ps.size(); i++)
         assert(!isEliminated(var(ps[i])));
 #endif
 
-    int nclauses = clauses.size();
+    int nclauses = T::clauses.size();
 
     if (use_rcheck && implied(ps))
         return true;
 
-    if (!Solver::addClause_(ps))
+    if (!T::addClause_(ps))
         return false;
 
-    if (use_simplification && clauses.size() == nclauses + 1){
-        CRef          cr = clauses.last();
-        const Clause& c  = ca[cr];
+    if (use_simplification && T::clauses.size() == nclauses + 1){
+      CRef          cr = T::clauses.last();
+        const Clause& c  = T::ca[cr];
 
         // NOTE: the clause is added to the queue immediately and then
         // again during 'gatherTouchedClauses()'. If nothing happens
@@ -171,10 +171,10 @@ bool SimpSolver::addClause_(vec<Lit>& ps)
     return true;
 }
 
-
-void SimpSolver::removeClause(CRef cr)
+template <typename T>
+void SimpSolver<T>::removeClause(CRef cr)
 {
-    const Clause& c = ca[cr];
+  const Clause& c = T::ca[cr];
 
     if (use_simplification)
         for (int i = 0; i < c.size(); i++){
@@ -183,13 +183,13 @@ void SimpSolver::removeClause(CRef cr)
             occurs.smudge(var(c[i]));
         }
 
-    Solver::removeClause(cr);
+    T::removeClause(cr);
 }
 
-
-bool SimpSolver::strengthenClause(CRef cr, Lit l)
+template <typename T>
+bool SimpSolver<T>::strengthenClause(CRef cr, Lit l)
 {
-    Clause& c = ca[cr];
+  Clause& c = T::ca[cr];
     assert(decisionLevel() == 0);
     assert(use_simplification);
 
@@ -201,20 +201,21 @@ bool SimpSolver::strengthenClause(CRef cr, Lit l)
         removeClause(cr);
         c.strengthen(l);
     }else{
-        detachClause(cr, true);
+      T::detachClause(cr, true);
         c.strengthen(l);
-        attachClause(cr);
+        T::attachClause(cr);
         remove(occurs[var(l)], cr);
         n_occ[toInt(l)]--;
         updateElimHeap(var(l));
     }
 
-    return c.size() == 1 ? enqueue(c[0]) && propagate() == CRef_Undef : true;
+    return c.size() == 1 ? T::enqueue(c[0]) && T::propagate() == CRef_Undef : true;
 }
 
 
 // Returns FALSE if clause is always satisfied ('out_clause' should not be used).
-bool SimpSolver::merge(const Clause& _ps, const Clause& _qs, Var v, vec<Lit>& out_clause)
+template <typename T>
+bool SimpSolver<T>::merge(const Clause& _ps, const Clause& _qs, Var v, vec<Lit>& out_clause)
 {
     merges++;
     out_clause.clear();
@@ -245,7 +246,8 @@ bool SimpSolver::merge(const Clause& _ps, const Clause& _qs, Var v, vec<Lit>& ou
 
 
 // Returns FALSE if clause is always satisfied.
-bool SimpSolver::merge(const Clause& _ps, const Clause& _qs, Var v, int& size)
+template <typename T>
+bool SimpSolver<T>::merge(const Clause& _ps, const Clause& _qs, Var v, int& size)
 {
     merges++;
 
@@ -273,87 +275,88 @@ bool SimpSolver::merge(const Clause& _ps, const Clause& _qs, Var v, int& size)
     return true;
 }
 
-
-void SimpSolver::gatherTouchedClauses()
+template <typename T>
+void SimpSolver<T>::gatherTouchedClauses()
 {
     if (n_touched == 0) return;
 
     int i,j;
     for (i = j = 0; i < subsumption_queue.size(); i++)
-        if (ca[subsumption_queue[i]].mark() == 0)
-            ca[subsumption_queue[i]].mark(2);
+      if (T::ca[subsumption_queue[i]].mark() == 0)
+        T::ca[subsumption_queue[i]].mark(2);
 
     for (i = 0; i < touched.size(); i++)
         if (touched[i]){
             const vec<CRef>& cs = occurs.lookup(i);
             for (j = 0; j < cs.size(); j++)
-                if (ca[cs[j]].mark() == 0){
+              if (T::ca[cs[j]].mark() == 0){
                     subsumption_queue.insert(cs[j]);
-                    ca[cs[j]].mark(2);
+                    T::ca[cs[j]].mark(2);
                 }
             touched[i] = 0;
         }
 
     for (i = 0; i < subsumption_queue.size(); i++)
-        if (ca[subsumption_queue[i]].mark() == 2)
-            ca[subsumption_queue[i]].mark(0);
+      if (T::ca[subsumption_queue[i]].mark() == 2)
+        T::ca[subsumption_queue[i]].mark(0);
 
     n_touched = 0;
 }
 
-
-bool SimpSolver::implied(const vec<Lit>& c)
+template <typename T>
+bool SimpSolver<T>::implied(const vec<Lit>& c)
 {
     assert(decisionLevel() == 0);
 
-    trail_lim.push(trail.size());
+    T::trail_lim.push(T::trail.size());
     for (int i = 0; i < c.size(); i++)
-        if (value(c[i]) == l_True){
-            cancelUntil(0);
+      if (T::value(c[i]) == l_True){
+        T::cancelUntil(0);
             return false;
-        }else if (value(c[i]) != l_False){
-            assert(value(c[i]) == l_Undef);
-            uncheckedEnqueue(~c[i]);
+        }else if (T::value(c[i]) != l_False){
+            assert(T::value(c[i]) == l_Undef);
+            T::uncheckedEnqueue(~c[i]);
         }
 
-    bool result = propagate() != CRef_Undef;
-    cancelUntil(0);
+    bool result = T::propagate() != CRef_Undef;
+    T::cancelUntil(0);
     return result;
 }
 
 
 // Backward subsumption + backward subsumption resolution
-bool SimpSolver::backwardSubsumptionCheck(bool verbose)
+template <typename T>
+bool SimpSolver<T>::backwardSubsumptionCheck(bool verbose)
 {
     int cnt = 0;
     int subsumed = 0;
     int deleted_literals = 0;
     assert(decisionLevel() == 0);
 
-    while (subsumption_queue.size() > 0 || bwdsub_assigns < trail.size()){
+    while (subsumption_queue.size() > 0 || bwdsub_assigns < T::trail.size()){
 
         // Empty subsumption queue and return immediately on user-interrupt:
-        if (asynch_interrupt){
+      if (T::asynch_interrupt){
             subsumption_queue.clear();
-            bwdsub_assigns = trail.size();
+            bwdsub_assigns = T::trail.size();
             break; }
 
         // Check top-level assignments by creating a dummy clause and placing it in the queue:
-        if (subsumption_queue.size() == 0 && bwdsub_assigns < trail.size()){
-            Lit l = trail[bwdsub_assigns++];
-            ca[bwdsub_tmpunit][0] = l;
-            ca[bwdsub_tmpunit].calcAbstraction();
+      if (subsumption_queue.size() == 0 && bwdsub_assigns < T::trail.size()){
+        Lit l = T::trail[bwdsub_assigns++];
+            T::ca[bwdsub_tmpunit][0] = l;
+            T::ca[bwdsub_tmpunit].calcAbstraction();
             subsumption_queue.insert(bwdsub_tmpunit); }
 
         CRef    cr = subsumption_queue.peek(); subsumption_queue.pop();
-        Clause& c  = ca[cr];
+        Clause& c  = T::ca[cr];
 
         if (c.mark()) continue;
 
-        if (verbose && verbosity >= 2 && cnt++ % 1000 == 0)
+        if (verbose && T::verbosity >= 2 && cnt++ % 1000 == 0)
             printf("subsumption left: %10d (%10d subsumed, %10d deleted literals)\r", subsumption_queue.size(), subsumed, deleted_literals);
 
-        assert(c.size() > 1 || value(c[0]) == l_True);    // Unit-clauses should have been propagated before this point.
+        assert(c.size() > 1 || T::value(c[0]) == l_True);    // Unit-clauses should have been propagated before this point.
 
         // Find best variable to scan:
         Var best = var(c[0]);
@@ -368,8 +371,8 @@ bool SimpSolver::backwardSubsumptionCheck(bool verbose)
         for (int j = 0; j < _cs.size(); j++)
             if (c.mark())
                 break;
-            else if (!ca[cs[j]].mark() &&  cs[j] != cr && (subsumption_lim == -1 || ca[cs[j]].size() < subsumption_lim)){
-                Lit l = c.subsumes(ca[cs[j]]);
+            else if (!T::ca[cs[j]].mark() &&  cs[j] != cr && (subsumption_lim == -1 || T::ca[cs[j]].size() < subsumption_lim)){
+              Lit l = c.subsumes(T::ca[cs[j]]);
 
                 if (l == lit_Undef)
                     subsumed++, removeClause(cs[j]);
@@ -389,41 +392,41 @@ bool SimpSolver::backwardSubsumptionCheck(bool verbose)
     return true;
 }
 
-
-bool SimpSolver::asymm(Var v, CRef cr)
+template <typename T>
+bool SimpSolver<T>::asymm(Var v, CRef cr)
 {
-    Clause& c = ca[cr];
+  Clause& c = T::ca[cr];
     assert(decisionLevel() == 0);
 
-    if (c.mark() || satisfied(c)) return true;
+    if (c.mark() || T::satisfied(c)) return true;
 
-    trail_lim.push(trail.size());
+    T::trail_lim.push(T::trail.size());
     Lit l = lit_Undef;
     for (int i = 0; i < c.size(); i++)
-        if (var(c[i]) != v && value(c[i]) != l_False)
-            uncheckedEnqueue(~c[i]);
+        if (var(c[i]) != v && T::value(c[i]) != l_False)
+          T::uncheckedEnqueue(~c[i]);
         else
             l = c[i];
 
-    if (propagate() != CRef_Undef){
-        cancelUntil(0);
+    if (T::propagate() != CRef_Undef){
+      T::cancelUntil(0);
         asymm_lits++;
         if (!strengthenClause(cr, l))
             return false;
     }else
-        cancelUntil(0);
+      T::cancelUntil(0);
 
     return true;
 }
 
-
-bool SimpSolver::asymmVar(Var v)
+template <typename T>
+bool SimpSolver<T>::asymmVar(Var v)
 {
     assert(use_simplification);
 
     const vec<CRef>& cls = occurs.lookup(v);
 
-    if (value(v) != l_Undef || cls.size() == 0)
+    if (T::value(v) != l_Undef || cls.size() == 0)
         return true;
 
     for (int i = 0; i < cls.size(); i++)
@@ -466,19 +469,19 @@ static void mkElimClause(vec<uint32_t>& elimclauses, Var v, Clause& c)
 }
 
 
-
-bool SimpSolver::eliminateVar(Var v)
+template <typename T>
+bool SimpSolver<T>::eliminateVar(Var v)
 {
     assert(!frozen[v]);
     assert(!isEliminated(v));
-    assert(value(v) == l_Undef);
+    assert(T::value(v) == l_Undef);
 
     // Split the occurrences into positive and negative:
     //
     const vec<CRef>& cls = occurs.lookup(v);
     vec<CRef>        pos, neg;
     for (int i = 0; i < cls.size(); i++)
-        (find(ca[cls[i]], mkLit(v)) ? pos : neg).push(cls[i]);
+      (find(T::ca[cls[i]], mkLit(v)) ? pos : neg).push(cls[i]);
 
     // Check wether the increase in number of clauses stays within the allowed ('grow'). Moreover, no
     // clause must exceed the limit on the maximal clause size (if it is set):
@@ -488,22 +491,22 @@ bool SimpSolver::eliminateVar(Var v)
 
     for (int i = 0; i < pos.size(); i++)
         for (int j = 0; j < neg.size(); j++)
-            if (merge(ca[pos[i]], ca[neg[j]], v, clause_size) && 
+          if (merge(T::ca[pos[i]], T::ca[neg[j]], v, clause_size) && 
                 (++cnt > cls.size() + grow || (clause_lim != -1 && clause_size > clause_lim)))
                 return true;
 
     // Delete and store old clauses:
     eliminated[v] = true;
-    setDecisionVar(v, false);
+    T::setDecisionVar(v, false);
     eliminated_vars++;
 
     if (pos.size() > neg.size()){
         for (int i = 0; i < neg.size(); i++)
-            mkElimClause(elimclauses, v, ca[neg[i]]);
+          mkElimClause(elimclauses, v, T::ca[neg[i]]);
         mkElimClause(elimclauses, mkLit(v));
     }else{
         for (int i = 0; i < pos.size(); i++)
-            mkElimClause(elimclauses, v, ca[pos[i]]);
+          mkElimClause(elimclauses, v, T::ca[pos[i]]);
         mkElimClause(elimclauses, ~mkLit(v));
     }
 
@@ -511,38 +514,38 @@ bool SimpSolver::eliminateVar(Var v)
         removeClause(cls[i]); 
 
     // Produce clauses in cross product:
-    vec<Lit>& resolvent = add_tmp;
+    vec<Lit>& resolvent = T::add_tmp;
     for (int i = 0; i < pos.size(); i++)
         for (int j = 0; j < neg.size(); j++)
-            if (merge(ca[pos[i]], ca[neg[j]], v, resolvent) && !addClause_(resolvent))
+          if (merge(T::ca[pos[i]], T::ca[neg[j]], v, resolvent) && !addClause_(resolvent))
                 return false;
 
     // Free occurs list for this variable:
     occurs[v].clear(true);
     
     // Free watchers lists for this variable, if possible:
-    if (watches[ mkLit(v)].size() == 0) watches[ mkLit(v)].clear(true);
-    if (watches[~mkLit(v)].size() == 0) watches[~mkLit(v)].clear(true);
+    if (T::watches[ mkLit(v)].size() == 0) T::watches[ mkLit(v)].clear(true);
+    if (T::watches[~mkLit(v)].size() == 0) T::watches[~mkLit(v)].clear(true);
 
     return backwardSubsumptionCheck();
 }
 
-
-bool SimpSolver::substitute(Var v, Lit x)
+template <typename T>
+bool SimpSolver<T>::substitute(Var v, Lit x)
 {
     assert(!frozen[v]);
     assert(!isEliminated(v));
-    assert(value(v) == l_Undef);
+    assert(T::value(v) == l_Undef);
 
-    if (!ok) return false;
+    if (!T::ok) return false;
 
     eliminated[v] = true;
-    setDecisionVar(v, false);
+    T::setDecisionVar(v, false);
     const vec<CRef>& cls = occurs.lookup(v);
     
-    vec<Lit>& subst_clause = add_tmp;
+    vec<Lit>& subst_clause = T::add_tmp;
     for (int i = 0; i < cls.size(); i++){
-        Clause& c = ca[cls[i]];
+      Clause& c = T::ca[cls[i]];
 
         subst_clause.clear();
         for (int j = 0; j < c.size(); j++){
@@ -553,49 +556,49 @@ bool SimpSolver::substitute(Var v, Lit x)
         removeClause(cls[i]);
 
         if (!addClause_(subst_clause))
-            return ok = false;
+          return T::ok = false;
     }
 
     return true;
 }
 
-
-void SimpSolver::extendModel()
+template <typename T>
+void SimpSolver<T>::extendModel()
 {
     int i, j;
     Lit x;
 
     for (i = elimclauses.size()-1; i > 0; i -= j){
         for (j = elimclauses[i--]; j > 1; j--, i--)
-            if (modelValue(toLit(elimclauses[i])) != l_False)
+          if (T::modelValue(toLit(elimclauses[i])) != l_False)
                 goto next;
 
         x = toLit(elimclauses[i]);
-        model[var(x)] = lbool(!sign(x));
+        T::model[var(x)] = lbool(!sign(x));
     next:;
     }
 }
 
-
-bool SimpSolver::eliminate(bool turn_off_elim)
+template <typename T>
+bool SimpSolver<T>::eliminate(bool turn_off_elim)
 {
-    if (!simplify())
+  if (!T::simplify())
         return false;
     else if (!use_simplification)
         return true;
 
     // Main simplification loop:
     //
-    while (n_touched > 0 || bwdsub_assigns < trail.size() || elim_heap.size() > 0){
+  while (n_touched > 0 || bwdsub_assigns < T::trail.size() || elim_heap.size() > 0){
 
         gatherTouchedClauses();
         // printf("  ## (time = %6.2f s) BWD-SUB: queue = %d, trail = %d\n", cpuTime(), subsumption_queue.size(), trail.size() - bwdsub_assigns);
-        if ((subsumption_queue.size() > 0 || bwdsub_assigns < trail.size()) && 
+        if ((subsumption_queue.size() > 0 || bwdsub_assigns < T::trail.size()) && 
             !backwardSubsumptionCheck(true)){
-            ok = false; goto cleanup; }
+          T::ok = false; goto cleanup; }
 
         // Empty elim_heap and return immediately on user-interrupt:
-        if (asynch_interrupt){
+        if (T::asynch_interrupt){
             assert(bwdsub_assigns == trail.size());
             assert(subsumption_queue.size() == 0);
             assert(n_touched == 0);
@@ -606,11 +609,11 @@ bool SimpSolver::eliminate(bool turn_off_elim)
         for (int cnt = 0; !elim_heap.empty(); cnt++){
             Var elim = elim_heap.removeMin();
             
-            if (asynch_interrupt) break;
+            if (T::asynch_interrupt) break;
 
-            if (isEliminated(elim) || value(elim) != l_Undef) continue;
+            if (isEliminated(elim) || T::value(elim) != l_Undef) continue;
 
-            if (verbosity >= 2 && cnt % 100 == 0)
+            if (T::verbosity >= 2 && cnt % 100 == 0)
                 printf("elimination left: %10d\r", elim_heap.size());
 
             if (use_asymm){
@@ -618,15 +621,15 @@ bool SimpSolver::eliminate(bool turn_off_elim)
                 bool was_frozen = frozen[elim];
                 frozen[elim] = true;
                 if (!asymmVar(elim)){
-                    ok = false; goto cleanup; }
+                  T::ok = false; goto cleanup; }
                 frozen[elim] = was_frozen; }
 
             // At this point, the variable may have been set by assymetric branching, so check it
             // again. Also, don't eliminate frozen variables:
-            if (use_elim && value(elim) == l_Undef && !frozen[elim] && !eliminateVar(elim)){
-                ok = false; goto cleanup; }
+            if (use_elim && T::value(elim) == l_Undef && !frozen[elim] && !eliminateVar(elim)){
+              T::ok = false; goto cleanup; }
 
-            checkGarbage(simp_garbage_frac);
+            T::checkGarbage(simp_garbage_frac);
         }
 
         assert(subsumption_queue.size() == 0);
@@ -642,76 +645,78 @@ bool SimpSolver::eliminate(bool turn_off_elim)
         subsumption_queue.clear(true);
 
         use_simplification    = false;
-        remove_satisfied      = true;
-        ca.extra_clause_field = false;
+        T::remove_satisfied      = true;
+        T::ca.extra_clause_field = false;
 
         // Force full cleanup (this is safe and desirable since it only happens once):
-        rebuildOrderHeap();
+        T::rebuildOrderHeap();
         garbageCollect();
     }else{
         // Cheaper cleanup:
         cleanUpClauses(); // TODO: can we make 'cleanUpClauses()' not be linear in the problem size somehow?
-        checkGarbage();
+        T::checkGarbage();
     }
 
-    if (verbosity >= 1 && elimclauses.size() > 0)
+    if (T::verbosity >= 1 && elimclauses.size() > 0)
         printf("|  Eliminated clauses:     %10.2f Mb                                      |\n", 
                double(elimclauses.size() * sizeof(uint32_t)) / (1024*1024));
 
-    return ok;
+    return T::ok;
 }
 
-
-void SimpSolver::cleanUpClauses()
+template <typename T>
+void SimpSolver<T>::cleanUpClauses()
 {
     occurs.cleanAll();
     int i,j;
-    for (i = j = 0; i < clauses.size(); i++)
-        if (ca[clauses[i]].mark() == 0)
-            clauses[j++] = clauses[i];
-    clauses.shrink(i - j);
+    for (i = j = 0; i < T::clauses.size(); i++)
+      if (T::ca[T::clauses[i]].mark() == 0)
+        T::clauses[j++] = T::clauses[i];
+    T::clauses.shrink(i - j);
 }
 
 
 //=================================================================================================
 // Garbage Collection methods:
 
-
-void SimpSolver::relocAll(ClauseAllocator& to)
+template <typename T>
+void SimpSolver<T>::relocAll(ClauseAllocator& to)
 {
     if (!use_simplification) return;
 
     // All occurs lists:
     //
-    for (int i = 0; i < nVars(); i++){
+    for (int i = 0; i < T::nVars(); i++){
         vec<CRef>& cs = occurs[i];
         for (int j = 0; j < cs.size(); j++)
-            ca.reloc(cs[j], to);
+          T::ca.reloc(cs[j], to);
     }
 
     // Subsumption queue:
     //
     for (int i = 0; i < subsumption_queue.size(); i++)
-        ca.reloc(subsumption_queue[i], to);
+      T::ca.reloc(subsumption_queue[i], to);
 
     // Temporary clause:
     //
-    ca.reloc(bwdsub_tmpunit, to);
+    T::ca.reloc(bwdsub_tmpunit, to);
 }
 
-
-void SimpSolver::garbageCollect()
+template <typename T>
+void SimpSolver<T>::garbageCollect()
 {
     // Initialize the next region to a size corresponding to the estimated utilization degree. This
     // is not precise but should avoid some unnecessary reallocations for the new region:
-    ClauseAllocator to(ca.size() - ca.wasted()); 
+  ClauseAllocator to(T::ca.size() - T::ca.wasted()); 
 
     cleanUpClauses();
-    to.extra_clause_field = ca.extra_clause_field; // NOTE: this is important to keep (or lose) the extra fields.
+    to.extra_clause_field = T::ca.extra_clause_field; // NOTE: this is important to keep (or lose) the extra fields.
     relocAll(to);
-    Solver::relocAll(to);
-    if (verbosity >= 2)
+    T::relocAll(to);
+    if (T::verbosity >= 2)
         printf("|  Garbage collection:   %12d bytes => %12d bytes             |\n", 
-               ca.size()*ClauseAllocator::Unit_Size, to.size()*ClauseAllocator::Unit_Size);
-    to.moveTo(ca);
+               T::ca.size()*ClauseAllocator::Unit_Size, to.size()*ClauseAllocator::Unit_Size);
+    to.moveTo(T::ca);
 }
+
+template SimpSolver< ::Minisat::Solver > ;

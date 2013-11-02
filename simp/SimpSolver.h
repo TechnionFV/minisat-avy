@@ -29,8 +29,8 @@ namespace Minisat {
 
 //=================================================================================================
 
-
-class SimpSolver : public Solver {
+  template <typename T = ::Minisat::Solver>
+class SimpSolver : public T {
  public:
     // Constructor/Destructor:
     //
@@ -165,31 +165,42 @@ class SimpSolver : public Solver {
 //=================================================================================================
 // Implementation of inline methods:
 
-
-inline bool SimpSolver::isEliminated (Var v) const { return eliminated[v]; }
-inline void SimpSolver::updateElimHeap(Var v) {
+  template<typename T>
+  inline bool SimpSolver<T>::isEliminated (Var v) const { return eliminated[v]; }
+  template<typename T>
+  inline void SimpSolver<T>::updateElimHeap(Var v) {
     assert(use_simplification);
     // if (!frozen[v] && !isEliminated(v) && value(v) == l_Undef)
-    if (elim_heap.inHeap(v) || (!frozen[v] && !isEliminated(v) && value(v) == l_Undef))
+    if (elim_heap.inHeap(v) || (!frozen[v] && !isEliminated(v) && T::value(v) == l_Undef))
         elim_heap.update(v); }
 
 
-inline bool SimpSolver::addClause    (const vec<Lit>& ps)    { ps.copyTo(add_tmp); return addClause_(add_tmp); }
-inline bool SimpSolver::addEmptyClause()                     { add_tmp.clear(); return addClause_(add_tmp); }
-inline bool SimpSolver::addClause    (Lit p)                 { add_tmp.clear(); add_tmp.push(p); return addClause_(add_tmp); }
-inline bool SimpSolver::addClause    (Lit p, Lit q)          { add_tmp.clear(); add_tmp.push(p); add_tmp.push(q); return addClause_(add_tmp); }
-inline bool SimpSolver::addClause    (Lit p, Lit q, Lit r)   { add_tmp.clear(); add_tmp.push(p); add_tmp.push(q); add_tmp.push(r); return addClause_(add_tmp); }
-inline void SimpSolver::setFrozen    (Var v, bool b) { frozen[v] = (char)b; if (use_simplification && !b) { updateElimHeap(v); } }
-
-inline bool SimpSolver::solve        (                     bool do_simp, bool turn_off_simp)  { budgetOff(); assumptions.clear(); return solve_(do_simp, turn_off_simp) == l_True; }
-inline bool SimpSolver::solve        (Lit p       ,        bool do_simp, bool turn_off_simp)  { budgetOff(); assumptions.clear(); assumptions.push(p); return solve_(do_simp, turn_off_simp) == l_True; }
-inline bool SimpSolver::solve        (Lit p, Lit q,        bool do_simp, bool turn_off_simp)  { budgetOff(); assumptions.clear(); assumptions.push(p); assumptions.push(q); return solve_(do_simp, turn_off_simp) == l_True; }
-inline bool SimpSolver::solve        (Lit p, Lit q, Lit r, bool do_simp, bool turn_off_simp)  { budgetOff(); assumptions.clear(); assumptions.push(p); assumptions.push(q); assumptions.push(r); return solve_(do_simp, turn_off_simp) == l_True; }
-inline bool SimpSolver::solve        (const vec<Lit>& assumps, bool do_simp, bool turn_off_simp){ 
-    budgetOff(); assumps.copyTo(assumptions); return solve_(do_simp, turn_off_simp) == l_True; }
-
-inline lbool SimpSolver::solveLimited (const vec<Lit>& assumps, bool do_simp, bool turn_off_simp){ 
-    assumps.copyTo(assumptions); return solve_(do_simp, turn_off_simp); }
+  template<typename T>
+  inline bool SimpSolver<T>::addClause    (const vec<Lit>& ps)    { ps.copyTo(T::add_tmp); return addClause_(T::add_tmp); }
+  template<typename T>
+inline bool SimpSolver<T>::addEmptyClause()                     { T::add_tmp.clear(); return addClause_(T::add_tmp); }
+  template<typename T>
+inline bool SimpSolver<T>::addClause    (Lit p)                 { T::add_tmp.clear(); T::add_tmp.push(p); return addClause_(T::add_tmp); }
+  template<typename T>
+inline bool SimpSolver<T>::addClause    (Lit p, Lit q)          { T::add_tmp.clear(); T::add_tmp.push(p); T::add_tmp.push(q); return addClause_(T::add_tmp); }
+  template<typename T>
+inline bool SimpSolver<T>::addClause    (Lit p, Lit q, Lit r)   { T::add_tmp.clear(); T::add_tmp.push(p); T::add_tmp.push(q); T::add_tmp.push(r); return addClause_(T::add_tmp); }
+  template<typename T>
+inline void SimpSolver<T>::setFrozen    (Var v, bool b) { frozen[v] = (char)b; if (use_simplification && !b) { updateElimHeap(v); } }
+  template<typename T>
+inline bool SimpSolver<T>::solve        (                     bool do_simp, bool turn_off_simp)  { T::budgetOff(); T::assumptions.clear(); return solve_(do_simp, turn_off_simp) == l_True; }
+  template<typename T>
+inline bool SimpSolver<T>::solve        (Lit p       ,        bool do_simp, bool turn_off_simp)  { T::budgetOff(); T::assumptions.clear(); T::assumptions.push(p); return solve_(do_simp, turn_off_simp) == l_True; }
+  template<typename T>
+inline bool SimpSolver<T>::solve        (Lit p, Lit q,        bool do_simp, bool turn_off_simp)  { T::budgetOff(); T::assumptions.clear(); T::assumptions.push(p); T::assumptions.push(q); return solve_(do_simp, turn_off_simp) == l_True; }
+  template<typename T>
+inline bool SimpSolver<T>::solve        (Lit p, Lit q, Lit r, bool do_simp, bool turn_off_simp)  { T::budgetOff(); T::assumptions.clear(); T::assumptions.push(p); T::assumptions.push(q); T::assumptions.push(r); return solve_(do_simp, turn_off_simp) == l_True; }
+  template<typename T>
+inline bool SimpSolver<T>::solve        (const vec<Lit>& assumps, bool do_simp, bool turn_off_simp){ 
+    T::budgetOff(); assumps.copyTo(T::assumptions); return solve_(do_simp, turn_off_simp) == l_True; }
+  template<typename T>
+inline lbool SimpSolver<T>::solveLimited (const vec<Lit>& assumps, bool do_simp, bool turn_off_simp){ 
+    assumps.copyTo(T::assumptions); return solve_(do_simp, turn_off_simp); }
 
 //=================================================================================================
 }
