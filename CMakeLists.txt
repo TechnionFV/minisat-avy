@@ -25,7 +25,7 @@ mark_as_advanced(RT_LIB)
 set(CMAKE_FIND_LIBRARY_SUFFIXES ".a" ${CMAKE_FIND_LIBRARY_SUFFIXES})
 
 include_directories(
-  ${CMAKE_CURRENT_BINARY_DIR}/includ
+  ${CMAKE_CURRENT_BINARY_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}
   )
 
@@ -33,11 +33,13 @@ add_subdirectory(utils)
 add_subdirectory(core)
 add_subdirectory(simp)
 add_subdirectory(mtl)
+add_subdirectory(glucose)
 
 add_library(minisat.LIB STATIC 
   $<TARGET_OBJECTS:minisat_utils>
   $<TARGET_OBJECTS:minisat_core>
-  $<TARGET_OBJECTS:minisat_simp>)
+  $<TARGET_OBJECTS:minisat_simp>
+  $<TARGET_OBJECTS:glucose>)
 
 set_target_properties(minisat.LIB 
   PROPERTIES OUTPUT_NAME "minisat")
