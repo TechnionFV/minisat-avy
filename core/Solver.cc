@@ -266,11 +266,30 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     int pathC = 0;
     Lit p     = lit_Undef;
 
+    /**
+       1. A_MODE and A_CONFLICT : use original analyze. it will just work.
+       2. A_MODE and B_CONFLICT : not possible, that's why 1 just works.
+       3. B_MODE and B_CONFLICT : use original analyze but apply analyzeShared for any A_LOCAL literals
+       4. B_MODE and A_CONFLICT : find A-lemma c, add it to B, apply analyze (3) on that.
+                 find A-lemma by apply analyzeShared to A_LOCAL varialbes in A_CONFLICT
+                 add lemma to clause database. Mark it as A-lemma.
+                 call Solver::analyze on it
+     */
+    
+    // remain in B mode while the decisions are in B
+    bool inBMode = !IS_A_LOCAL (last_decision_var ());
+    
+    /**
+       1         2        3
+       . . . . . . . . . . . . . . . . . .     trail
+           !       ! !         !   !   !       seen
+           T         H
+     */
+
     // Generate conflict clause:
     //
     out_learnt.push();      // (leave room for the asserting literal)
     int index   = trail.size() - 1;
-
     do{
         assert(confl != CRef_Undef); // (otherwise should be UIP)
         Clause& c = ca[confl];
@@ -281,18 +300,36 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         for (int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++){
             Lit q = c[j];
 
-            if (!seen[var(q)] && level(var(q)) > 0){
-                varBumpActivity(var(q));
-                seen[var(q)] = 1;
-                if (level(var(q)) >= decisionLevel())
+            if (inBMode && IS_A_LOCAL (var(q)))
+              {
+                vec<Lit> out_learnt2;
+                // -- returns a shared reason for q in out_learnt2
+                // -- (out_learnt2 -> q) is an A-lemma
+                analyzeShared (reason (var (q)), out_learnt2);
+                // add the lemma as a clause to the db. 
+                // mark it as A-lemma
+                // set it as reason(q)
+                // push q into worklist (i.e., pathC++; )
+              }
+            else
+              {
+                if (!seen[var(q)] && level(var(q)) > 0){
+                  varBumpActivity(var(q));
+                  seen[var(q)] = 1;
+                  if (level(var(q)) >= decisionLevel())
                     pathC++;
-                else
+                  else
                     out_learnt.push(q);
-            }
+                }
+              }
+            
         }
         
         // Select next clause to look at:
-        while (!seen[var(trail[index--])]);
+        while (!seen[var(trail[index])]
+               || (level (var (trail[index])) < decisionLevel () && 
+                   !IS_A_LOCAL (var (trail [index])))) index--;
+
         p     = trail[index+1];
         confl = reason(var(p));
         seen[var(p)] = 0;
@@ -306,6 +343,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     int i, j;
     out_learnt.copyTo(analyze_toclear);
     if (ccmin_mode == 2){
+      assert (0);
         uint32_t abstract_level = 0;
         for (i = 1; i < out_learnt.size(); i++)
             abstract_level |= abstractLevel(var(out_learnt[i])); // (maintain an abstraction of levels involved in conflict)
@@ -315,6 +353,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
                 out_learnt[j++] = out_learnt[i];
         
     }else if (ccmin_mode == 1){
+      assert (0);
         for (i = j = 1; i < out_learnt.size(); i++){
             Var x = var(out_learnt[i]);
 

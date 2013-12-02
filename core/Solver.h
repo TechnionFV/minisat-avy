@@ -162,7 +162,13 @@ protected:
 
     struct VarOrderLt {
         const vec<double>&  activity;
-        bool operator () (Var x, Var y) const { return activity[x] > activity[y]; }
+        bool operator () (Var x, Var y) const 
+      { 
+        // x is lt y if: (1) y is A-local, but x is not A-local
+        //             : (2) activity(x) > activity(y) 
+        return (IS_A_LOCAL(y) && !IS_A_LOCAL (x)) || (activity[x] > activity[y]);
+        //return activity[x] > activity[y]; 
+      }
         VarOrderLt(const vec<double>&  act) : activity(act) { }
     };
 
