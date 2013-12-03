@@ -80,6 +80,8 @@ Solver::Solver() :
   , solves(0), starts(0), decisions(0), rnd_decisions(0), propagations(0), conflicts(0)
   , dec_vars(0), clauses_literals(0), learnts_literals(0), max_literals(0), tot_literals(0)
 
+  , max_a_id(-1)
+
   , ok                 (true)
   , cla_inc            (1)
   , var_inc            (1)
@@ -87,7 +89,7 @@ Solver::Solver() :
   , qhead              (0)
   , simpDB_assigns     (-1)
   , simpDB_props       (0)
-  , order_heap         (VarOrderLt(activity))
+  , order_heap         (VarOrderLt(activity, max_a_id, vardata))
   , progress_estimate  (0)
   , remove_satisfied   (true)
 
@@ -153,6 +155,18 @@ bool Solver::addClause_(vec<Lit>& ps)
         CRef cr = ca.alloc(ps, false);
         clauses.push(cr);
         attachClause(cr);
+
+        // Clause is added, take care of the A,B stuff.
+        Clause& c = ca[cr];
+        if (max_a_id == -1)
+            c.setA();
+        else {
+            for (i = 0; i < ps.size(); i++) {
+                Var v = var(ps[i]);
+                if (toInt(v) <= max_a_id)
+                    vardata[v].shared = 1;
+            }
+        }
     }
 
     return true;
@@ -277,7 +291,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
      */
     
     // remain in B mode while the decisions are in B
-    bool inBMode = !IS_A_LOCAL (last_decision_var ());
+    bool inBMode = !isLocalA(last_decision_var ());
     
     /**
        1         2        3
@@ -300,7 +314,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         for (int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++){
             Lit q = c[j];
 
-            if (inBMode && IS_A_LOCAL (var(q)))
+            if (inBMode && isLocalA(var(q)))
               {
                 vec<Lit> out_learnt2;
                 // -- returns a shared reason for q in out_learnt2
@@ -328,7 +342,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         // Select next clause to look at:
         while (!seen[var(trail[index])]
                || (level (var (trail[index])) < decisionLevel () && 
-                   !IS_A_LOCAL (var (trail [index])))) index--;
+                   !isLocalA (var (trail [index])))) index--;
 
         p     = trail[index+1];
         confl = reason(var(p));

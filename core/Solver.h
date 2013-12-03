@@ -104,7 +104,7 @@ public:
     virtual void garbageCollect();
     void    checkGarbage(double gf);
     void    checkGarbage();
-
+    
     // Extra results: (read-only member variable)
     //
     vec<lbool> model;             // If problem is satisfiable, this vector contains the model (if any).
@@ -138,12 +138,24 @@ public:
     uint64_t solves, starts, decisions, rnd_decisions, propagations, conflicts;
     uint64_t dec_vars, clauses_literals, learnts_literals, max_literals, tot_literals;
 
+    // Interpolation Support:
+    //
+    int max_a_id;
+    void markCurrentAsA();
+    bool isLocalA(Var v);
+    Var  last_decision_var();
+
 protected:
 
     // Helper structures:
     //
-    struct VarData { CRef reason; int level; };
-    static inline VarData mkVarData(CRef cr, int l){ VarData d = {cr, l}; return d; }
+    struct VarData
+    {
+        CRef reason;
+        int level       : 31;
+        int shared      : 1;
+    };
+    static inline VarData mkVarData(CRef cr, int l){ VarData d = {cr, l, 0}; return d; }
 
     struct Watcher {
         CRef cref;
@@ -162,14 +174,19 @@ protected:
 
     struct VarOrderLt {
         const vec<double>&  activity;
+        const int& max_a_id;
+        const vec<VarData>& vardata;
         bool operator () (Var x, Var y) const 
       { 
         // x is lt y if: (1) y is A-local, but x is not A-local
         //             : (2) activity(x) > activity(y) 
-        return (IS_A_LOCAL(y) && !IS_A_LOCAL (x)) || (activity[x] > activity[y]);
-        //return activity[x] > activity[y]; 
+        return (( ( (toInt(y) <= max_a_id) && (vardata[y].shared == 0) )     &&
+                !( ( (toInt(x) <= max_a_id) && (vardata[x].shared == 0)) )) ||
+                (activity[x] > activity[y]));
+        //return activity[x] > activity[y];
       }
-        VarOrderLt(const vec<double>&  act) : activity(act) { }
+        VarOrderLt(const vec<double>&  act, const int& max, const vec<VarData>& vard) :
+            activity(act), max_a_id(max), vardata(vard) { }
     };
 
     // Solver state:
@@ -368,6 +385,9 @@ inline void     Solver::toDimacs     (const char* file, Lit p){ vec<Lit> as; as.
 inline void     Solver::toDimacs     (const char* file, Lit p, Lit q){ vec<Lit> as; as.push(p); as.push(q); toDimacs(file, as); }
 inline void     Solver::toDimacs     (const char* file, Lit p, Lit q, Lit r){ vec<Lit> as; as.push(p); as.push(q); as.push(r); toDimacs(file, as); }
 
+inline void     Solver::markCurrentAsA      ()      { max_a_id = nVars() - 1; }
+inline bool     Solver::isLocalA            (Var v) { return ((toInt(v) <= max_a_id) && (vardata[v].shared == 0));}
+inline Var      Solver::last_decision_var   ()      { return var(trail[trail_lim.last()]); }
 
 //=================================================================================================
 // Debug etc:
