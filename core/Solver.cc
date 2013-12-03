@@ -316,14 +316,25 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
 
             if (inBMode && isLocalA(var(q)))
               {
-                vec<Lit> out_learnt2;
+                //vec<Lit> out_learnt2;
                 // -- returns a shared reason for q in out_learnt2
                 // -- (out_learnt2 -> q) is an A-lemma
-                analyzeShared (reason (var (q)), out_learnt2);
+                //analyzeShared (reason (var (q)), out_learnt2);
                 // add the lemma as a clause to the db. 
                 // mark it as A-lemma
                 // set it as reason(q)
                 // push q into worklist (i.e., pathC++; )
+
+                // Arie's observation is correct - we do not need to specially
+                // analyze the A-local vars. Just mark them in the seen and add
+                // to the work list by pathC++;
+
+                // Check that the variable is not already marked and that it is
+                // not an assumption or part of a unit-clause.
+                if (!seen[var(q)] && level(var(q)) > 0) {
+                    seen[var(q)] = 1; // mark it
+                    pathC++; // Inc pathC
+                }
               }
             else
               {
