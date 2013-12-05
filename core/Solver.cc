@@ -58,7 +58,7 @@ Solver::Solver() :
   , random_var_freq  (opt_random_var_freq)
   , random_seed      (opt_random_seed)
   , luby_restart     (opt_luby_restart)
-  , ccmin_mode       (opt_ccmin_mode)
+  , ccmin_mode       (0)
   , phase_saving     (opt_phase_saving)
   , rnd_pol          (false)
   , rnd_init_act     (opt_rnd_init_act)
@@ -89,7 +89,7 @@ Solver::Solver() :
   , qhead              (0)
   , simpDB_assigns     (-1)
   , simpDB_props       (0)
-  , order_heap         (VarOrderLt(activity, max_a_id, vardata))
+  , order_heap         (VarOrderLt(activity, max_a_id, shared))
   , progress_estimate  (0)
   , remove_satisfied   (true)
 
@@ -126,7 +126,11 @@ Var Solver::newVar(bool sign, bool dvar)
     polarity .push(sign);
     decision .push();
     trail    .capacity(v+1);
+    shared   .push(false);
     setDecisionVar(v, dvar);
+
+    if (v == 5000) markCurrentAsA();
+
     return v;
 }
 
@@ -149,6 +153,11 @@ bool Solver::addClause_(vec<Lit>& ps)
     if (ps.size() == 0)
         return ok = false;
     else if (ps.size() == 1){
+        if (max_a_id != -1) {
+            Var v = var(ps[i]);
+            if (toInt(v) <= max_a_id)
+                shared[v] = true;
+        }
         uncheckedEnqueue(ps[0]);
         return ok = (propagate() == CRef_Undef);
     }else{
@@ -164,7 +173,7 @@ bool Solver::addClause_(vec<Lit>& ps)
             for (i = 0; i < ps.size(); i++) {
                 Var v = var(ps[i]);
                 if (toInt(v) <= max_a_id)
-                    vardata[v].shared = 1;
+                    shared[v] = true;
             }
         }
     }
@@ -293,6 +302,16 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     // remain in B mode while the decisions are in B
     bool inBMode = !isLocalA(last_decision_var ());
     
+    if (inBMode)
+      {
+        // Question:
+        for (int i = trail_lim.size () - 1; i >= 1; i-- )
+          if (!isLocalA (var (trail [trail_lim [i]])) == false) {
+              printf("Last: %d, but %d is a problem, place in trail %d\n", last_decision_var (), var (trail [trail_lim [i]]), trail_lim [i]);
+              assert(false && "LocalA in trail");
+          }
+      }
+
     /**
        1         2        3
        . . . . . . . . . . . . . . . . . .     trail
@@ -305,6 +324,16 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     out_learnt.push();      // (leave room for the asserting literal)
     int index   = trail.size() - 1;
     do{
+        if(p != lit_Undef && level(var(p)) == 0) {
+            printf("Var: %d, index=%d, size=%d\n", var(p), index, trail.size() - 1);
+        }
+        if (confl == CRef_Undef) {
+            printf("size=%d\n", trail.size() - 1);
+            int i = level(var(p));
+            int vShared = shared[var(p)] == true ? 1 : 0;
+            printf("Var: %d, index=%d, trail_lim=%d, level=%d\n", var(p), index+1, trail_lim[i-1], i);
+            printf("Seen: %d, DLevel: %d, Shared: %d\n", seen[var(p)], decisionLevel(), vShared);
+        }
         assert(confl != CRef_Undef); // (otherwise should be UIP)
         Clause& c = ca[confl];
 
@@ -332,8 +361,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
                 // Check that the variable is not already marked and that it is
                 // not an assumption or part of a unit-clause.
                 if (!seen[var(q)] && level(var(q)) > 0) {
-                    seen[var(q)] = 1; // mark it
-                    pathC++; // Inc pathC
+                    //varBumpActivity(var(q));
+                        seen[var(q)] = 1; // mark it
+                        pathC++; // Inc pathC
                 }
               }
             else
@@ -350,16 +380,19 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
             
         }
         
+        //for (int x = 0; x < nVars(); x++)
+        //    assert(!seen[x] == 1 || level(x) > 0);
+
         // Select next clause to look at:
         while (!seen[var(trail[index])]
-               || (level (var (trail[index])) < decisionLevel () && 
+               || (level (var (trail[index])) < decisionLevel () &&
                    !isLocalA (var (trail [index])))) index--;
 
+        index--;
         p     = trail[index+1];
         confl = reason(var(p));
         seen[var(p)] = 0;
         pathC--;
-
     }while (pathC > 0);
     out_learnt[0] = ~p;
 
@@ -417,6 +450,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     }
 
     for (int j = 0; j < analyze_toclear.size(); j++) seen[var(analyze_toclear[j])] = 0;    // ('seen[]' is now cleared)
+
+    for (int x = 0; x < nVars(); x++)
+        assert(seen[x] == 0);
 }
 
 
@@ -814,6 +850,7 @@ static double luby(double y, int x){
 // NOTE: assumptions passed in member-variable 'assumptions'.
 lbool Solver::solve_()
 {
+    rebuildOrderHeap();
     model.clear();
     conflict.clear();
     if (!ok) return l_False;
