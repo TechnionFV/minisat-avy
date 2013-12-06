@@ -287,7 +287,9 @@ Lit Solver::pickBranchLit()
 void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
 {
     int pathC = 0;
+    int origPC = 0;
     Lit p     = lit_Undef;
+    CRef orig = confl;
 
     /**
        1. A_MODE and A_CONFLICT : use original analyze. it will just work.
@@ -307,7 +309,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         // Question:
         for (int i = trail_lim.size () - 1; i >= 1; i-- )
           if (!isLocalA (var (trail [trail_lim [i]])) == false) {
-              printf("Last: %d, but %d is a problem, place in trail %d\n", last_decision_var (), var (trail [trail_lim [i]]), trail_lim [i]);
+              Var xx = last_decision_var ();
+              Var yy = var (trail [trail_lim [i]]);
+              printf("Last: %d-%d, but %d-%d is a problem, place in trail %d\n", xx, shared[xx], yy, shared[yy], trail_lim [i]);
               assert(false && "LocalA in trail");
           }
       }
@@ -323,6 +327,45 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     //
     out_learnt.push();      // (leave room for the asserting literal)
     int index   = trail.size() - 1;
+    do{
+        assert(confl != CRef_Undef); // (otherwise should be UIP)
+        Clause& c = ca[confl];
+
+        if (c.learnt())
+            claBumpActivity(c);
+
+        for (int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++){
+            Lit q = c[j];
+
+            if (!seen[var(q)] && level(var(q)) > 0){
+              varBumpActivity(var(q));
+              seen[var(q)] = 1;
+              if (level(var(q)) >= decisionLevel())
+                pathC++;
+              else
+                out_learnt.push(q);
+            }
+        }
+
+        // Select next clause to look at:
+        while (!seen[var(trail[index--])]);
+
+        p     = trail[index+1];
+        confl = reason(var(p));
+        seen[var(p)] = 0;
+        pathC--;
+    }while (pathC > 0);
+    out_learnt.clear();
+    out_learnt.push();
+    out_learnt[0] = ~p;
+
+    for (int x = 0; x < nVars(); x++)
+        seen[x] = 0;
+
+    index   = trail.size() - 1;
+    confl = orig;
+    pathC = 0;
+    p = lit_Undef;
     do{
         if(p != lit_Undef && level(var(p)) == 0) {
             printf("Var: %d, index=%d, size=%d\n", var(p), index, trail.size() - 1);
@@ -349,7 +392,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
                 // -- returns a shared reason for q in out_learnt2
                 // -- (out_learnt2 -> q) is an A-lemma
                 //analyzeShared (reason (var (q)), out_learnt2);
-                // add the lemma as a clause to the db. 
+                // add the lemma as a clause to the db.
                 // mark it as A-lemma
                 // set it as reason(q)
                 // push q into worklist (i.e., pathC++; )
@@ -368,21 +411,20 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
               }
             else
               {
-                if (!seen[var(q)] && level(var(q)) > 0){
+                if (!seen[var(q)] && level(var(q)) > 0 && reason(var(q)) != CRef_Undef){
                   varBumpActivity(var(q));
                   seen[var(q)] = 1;
                   if (level(var(q)) >= decisionLevel())
                     pathC++;
                   else
-                    out_learnt.push(q);
+                      out_learnt.push(q);
                 }
               }
-            
+
         }
-        
+
         //for (int x = 0; x < nVars(); x++)
         //    assert(!seen[x] == 1 || level(x) > 0);
-
         // Select next clause to look at:
         while (!seen[var(trail[index])]
                || (level (var (trail[index])) < decisionLevel () &&
@@ -394,8 +436,6 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         seen[var(p)] = 0;
         pathC--;
     }while (pathC > 0);
-    out_learnt[0] = ~p;
-
     // Simplify conflict clause:
     //
     int i, j;
