@@ -288,7 +288,10 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
 {
     int pathC = 0;
     Lit p     = lit_Undef;
-
+    
+    /** A-local queue */
+    int pathA = 0;
+    
     /**
        1. A_MODE and A_CONFLICT : use original analyze. it will just work.
        2. A_MODE and B_CONFLICT : not possible, that's why 1 just works.
@@ -343,59 +346,79 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         for (int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++){
             Lit q = c[j];
 
-            if (inBMode && isLocalA(var(q)))
-              {
-                //vec<Lit> out_learnt2;
-                // -- returns a shared reason for q in out_learnt2
-                // -- (out_learnt2 -> q) is an A-lemma
-                //analyzeShared (reason (var (q)), out_learnt2);
-                // add the lemma as a clause to the db. 
-                // mark it as A-lemma
-                // set it as reason(q)
-                // push q into worklist (i.e., pathC++; )
-
-                // Arie's observation is correct - we do not need to specially
-                // analyze the A-local vars. Just mark them in the seen and add
-                // to the work list by pathC++;
-
-                // Check that the variable is not already marked and that it is
-                // not an assumption or part of a unit-clause.
-                if (!seen[var(q)] && level(var(q)) > 0) {
-                    //varBumpActivity(var(q));
-                        seen[var(q)] = 1; // mark it
-                        pathC++; // Inc pathC
-                }
-              }
-            else
-              {
-                if (!seen[var(q)] && level(var(q)) > 0){
-                  varBumpActivity(var(q));
-                  seen[var(q)] = 1;
-                  if (level(var(q)) >= decisionLevel())
-                    pathC++;
-                  else
-                    out_learnt.push(q);
-                }
-              }
-            
+            if (!seen[var(q)] && level(var(q)) > 0){
+              varBumpActivity(var(q));
+              seen[var(q)] = 1;
+              if (level(var(q)) >= decisionLevel())
+                pathC++;
+              /*  if in B_MODE, put A-locals into a special queue */
+              else if (inBMode && isLocalA (var (q)))
+                pathA++;
+              else
+                out_learnt.push(q);
+            }
         }
         
         //for (int x = 0; x < nVars(); x++)
         //    assert(!seen[x] == 1 || level(x) > 0);
 
         // Select next clause to look at:
-        while (!seen[var(trail[index])]
-               || (level (var (trail[index])) < decisionLevel () &&
-                   !isLocalA (var (trail [index])))) index--;
-
-        index--;
+        while (!seen[var(trail[index--])]);
         p     = trail[index+1];
         confl = reason(var(p));
         seen[var(p)] = 0;
         pathC--;
-    }while (pathC > 0);
+    }while (pathC > 0 || (inBMode && isLocalA (var (p))));
     out_learnt[0] = ~p;
 
+    /* if not in B_MODE, no A_LOCAL variables are on the queue */
+    assert (inBMode || pathA == 0);
+    /* reset p */
+    p = lit_Undef;
+    /* reset confl */
+    confl = CRef_Undef;
+    /** in B_MODE, process A_LOCAL queue if needed */
+    if (inBMode && pathA > 0)
+      {
+        do
+          {
+            if (p != lit_Undef)
+              {
+                Clause& c = ca[confl];
+
+                if (c.learnt())
+                  claBumpActivity(c);
+
+                for (int j = 1; j < c.size (); j++) {
+                  Lit q = c[j];
+                  
+                  if (!seen[var(q)] && level(var(q)) > 0) {
+                    varBumpActivity (var(q));
+                    seen[var(q)] = 1;
+                    /* A_LOCAL goes onto queue */
+                    if (isLocalA (var (q))) 
+                      pathA++;
+                    else
+                      /* Shared goes into learned clause */
+                      out_learnt.push (q);
+                  }
+                }
+              }
+            
+            while (!seen [var(trail[index])] || 
+                   !isLocalA (var(trail[index]))) index--;
+            index--;
+            p = trail [index + 1];
+            /* at this point, all variables at the current decision
+               level are already processed */
+            assert (level (var (p)) < decisionLevel ());
+            confl = reason (var (p));
+            seen [var (p)] = 0;
+            pathA--;
+            /* XXX not sure if this handles A_LOCAL at decision level 0 */
+          } while (pathA > 0 || isLocalA (var (p)));
+      }
+    
     // Simplify conflict clause:
     //
     int i, j;
