@@ -405,6 +405,12 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
                 }
               }
             
+            /* If nothing else in A-queue, break out */
+            if (pathA <= 0)
+              {
+                p = lit_Undef;
+                break;
+              }
             while (!seen [var(trail[index])] || 
                    !isLocalA (var(trail[index]))) index--;
             index--;
@@ -418,6 +424,12 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
             /* XXX not sure if this handles A_LOCAL at decision level 0 */
           } while (pathA > 0 || isLocalA (var (p)));
       }
+    /* add last element in the A-queue to the learnt clause */
+    if (p != lit_Undef) {
+      assert (!isLocalA (var(p)));
+      out_learnt.push (~p);
+    }
+    
     
     // Simplify conflict clause:
     //
