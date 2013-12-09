@@ -142,6 +142,7 @@ public:
     //
     int max_a_id;
     vec<bool> shared;
+    bool wasInAMode;
     void markCurrentAsA();
     bool isLocalA(Var v);
     Var  last_decision_var();
