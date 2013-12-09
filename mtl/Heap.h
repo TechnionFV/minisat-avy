@@ -139,6 +139,8 @@ class Heap {
             indices[heap[i]] = -1;
         heap.clear(dealloc); 
     }
+
+    bool Lt(int x, int y) {return lt(x,y); }
 };
 
 

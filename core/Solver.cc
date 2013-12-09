@@ -81,7 +81,6 @@ Solver::Solver() :
   , dec_vars(0), clauses_literals(0), learnts_literals(0), max_literals(0), tot_literals(0)
 
   , max_a_id(-1)
-  , wasInAMode(false)
 
   , ok                 (true)
   , cla_inc            (1)
@@ -130,7 +129,7 @@ Var Solver::newVar(bool sign, bool dvar)
     shared   .push(false);
     setDecisionVar(v, dvar);
 
-    if (v == 5000) markCurrentAsA();
+    if (v == 200) markCurrentAsA();
 
     return v;
 }
@@ -240,12 +239,6 @@ void Solver::cancelUntil(int level) {
         trail.shrink(trail.size() - trail_lim[level]);
         trail_lim.shrink(trail_lim.size() - level);
     }
-
-    /**if (wasInAMode && !isLocalA(var(trail[qhead]))) {
-        wasInAMode = false;
-        rebuildOrderHeap();
-    }*/
-    rebuildOrderHeap();
 }
 
 
@@ -313,7 +306,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     // remain in B mode while the decisions are in B
     bool inBMode = !isLocalA(last_decision_var ());
     
-    if (inBMode)
+    /*if (inBMode)
       {
         // Question:
         for (int i = trail_lim.size () - 1; i >= 1; i-- )
@@ -326,10 +319,15 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
       {
         printf("I'm in A mode. Trail size: %d, Level: %d\n", trail.size(), trail_lim.size());
         for (int var_ = max_a_id+1; var_ < nVars(); var_++) {
-            assert(value(var_) != l_Undef && "In A-mode but B undef");
+            if (value(var_) == l_Undef) {
+                int inHeap = (order_heap.inHeap(var_)) ? 1 : 0;
+                int Lt = (order_heap.Lt(last_decision_var(), var_)) ? 1 : 0;
+                int MyLt = isLocalA(var_) && !isLocalA(last_decision_var());
+                printf("Var %d is undef and InHeap=%d, Lt=%d, MyLt=%d\n", var_, inHeap, Lt, MyLt);
+                assert(false && "In A-mode but B undef");
+            }
         }
-        wasInAMode = true;
-      }
+      }*/
 
     /**
        1         2        3
@@ -504,6 +502,10 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
 
     for (int x = 0; x < nVars(); x++)
         assert(seen[x] == 0);
+
+    if (!inBMode) {
+        printf("Backtrack to: %d\n", out_btlevel);
+    }
 }
 
 

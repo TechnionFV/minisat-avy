@@ -142,7 +142,6 @@ public:
     //
     int max_a_id;
     vec<bool> shared;
-    bool wasInAMode;
     void markCurrentAsA();
     bool isLocalA(Var v);
     Var  last_decision_var();
@@ -180,11 +179,12 @@ protected:
         bool operator () (Var x, Var y) const 
       { 
         // x is lt y if: (1) y is A-local, but x is not A-local
-        //             : (2) activity(x) > activity(y) 
-        return (( ( (toInt(y) <= max_a_id) && (shared[y] == false) )     &&
-                !( ( (toInt(x) <= max_a_id) && (shared[x] == false)) )) ||
-                (activity[x] > activity[y]));
-        //return activity[x] > activity[y];
+        //             : (2) activity(x) > activity(y)
+
+            bool yIsA = ( ( (toInt(y) <= max_a_id) && (shared[y] == false)) );
+            bool xIsA = ( ( (toInt(x) <= max_a_id) && (shared[x] == false)) );
+
+            return yIsA == xIsA ? activity[x] > activity[y] : yIsA > xIsA;
       }
         VarOrderLt(const vec<double>&  act, const int& max, const vec<bool>& s) :
             activity(act), max_a_id(max), shared(s) { }
