@@ -42,6 +42,7 @@ static BoolOption    opt_luby_restart      (_cat, "luby",        "Use the Luby r
 static IntOption     opt_restart_first     (_cat, "rfirst",      "The base restart interval", 100, IntRange(1, INT32_MAX));
 static DoubleOption  opt_restart_inc       (_cat, "rinc",        "Restart interval increase factor", 2, DoubleRange(1, false, HUGE_VAL, false));
 static DoubleOption  opt_garbage_frac      (_cat, "gc-frac",     "The fraction of wasted memory allowed before a garbage collection is triggered",  0.20, DoubleRange(0, false, HUGE_VAL, false));
+static BoolOption    opt_validate          (_cat, "validate",    "Validate UNSAT answers", false);
 
 
 //=================================================================================================
@@ -65,6 +66,7 @@ Solver::Solver() :
   , garbage_frac     (opt_garbage_frac)
   , restart_first    (opt_restart_first)
   , restart_inc      (opt_restart_inc)
+  , validate         (opt_validate)
 
     // Parameters (the rest):
     //
@@ -187,7 +189,7 @@ void Solver::detachClause(CRef cr, bool strict) {
 
 void Solver::removeClause(CRef cr) {
     // Log clause deletion
-    proof.push (cr);
+    if (validate) proof.push (cr);
     Clause& c = ca[cr];
     detachClause(cr);
     // Don't leave pointers to free'd memory!
@@ -634,13 +636,16 @@ lbool Solver::search(int nof_conflicts)
 
             if (learnt_clause.size() == 1){
                 uncheckedEnqueue(learnt_clause[0]);
-                // Need to log learned unit clauses in the proof
-                CRef cr = ca.alloc (learnt_clause, true);
-                proof.push (cr);
+                if (validate) 
+                  {
+                    // Need to log learned unit clauses in the proof
+                    CRef cr = ca.alloc (learnt_clause, true);
+                    proof.push (cr);
+                  }
             }else{
                 CRef cr = ca.alloc(learnt_clause, true);
                 learnts.push(cr);
-                proof.push(cr);
+                if (validate) proof.push(cr);
                 attachClause(cr);
                 claBumpActivity(ca[cr]);
                 uncheckedEnqueue(learnt_clause[0], cr);
