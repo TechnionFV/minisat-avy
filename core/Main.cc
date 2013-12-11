@@ -168,6 +168,7 @@ int main(int argc, char** argv)
             printStats(S);
             printf("\n"); }
         printf(ret == l_True ? "SATISFIABLE\n" : ret == l_False ? "UNSATISFIABLE\n" : "INDETERMINATE\n");
+        if (ret == l_False) printf ("%s\n", S.valid () ? "VALID" : "INVALID");
         if (res != NULL){
             if (ret == l_True){
                 fprintf(res, "SAT\n");
@@ -175,9 +176,9 @@ int main(int argc, char** argv)
                     if (S.model[i] != l_Undef)
                         fprintf(res, "%s%s%d", (i==0)?"":" ", (S.model[i]==l_True)?"":"-", i+1);
                 fprintf(res, " 0\n");
-            }else if (ret == l_False)
+            }else if (ret == l_False){
                 fprintf(res, "UNSAT\n");
-            else
+            }else
                 fprintf(res, "INDET\n");
             fclose(res);
         }

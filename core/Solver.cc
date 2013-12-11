@@ -105,6 +105,193 @@ Solver::~Solver()
 {
 }
 
+bool Solver::valid ()
+{
+  if (!validate) return true;
+  assert (!ok);
+
+  if (proof.size () == 0) return true;
+
+  core_trail.clear ();
+  core_trail.growTo (trail.size (), false);
+
+  if (!validateConflict (proof.last ())) 
+    {
+      if (verbosity >= 1) printf ("Failed to validate the conflict\n");
+      return false;
+    }
+
+  for (int i = proof.size () - 2; i >= 0; --i)
+    {
+      CRef cr = proof [i];
+      if (cr == CRef_Undef) continue;
+      Clause &c = ca [cr];
+      
+      // -- resurect deleted clauses
+      if (c.mark () == 1)
+        {
+          c.mark (0);
+          attachClause (cr);
+          continue;
+        }
+      // -- skip non-core clauses
+      if (!c.core ()) continue;
+  
+      // -- core clause, need to validate
+      cancelUntil (0);
+      ok = true;
+      printf ("Validating lemma: %d\n", i);
+      if (!validateLemma (cr)) 
+        {
+          if (verbosity >= 1) printf ("Failed to validate a lemma\n");
+          return false;
+        }
+      else if (verbosity >= 1)
+        printf ("Validated lemma: %d\n", i);
+        
+      
+    }
+  
+
+  printf ("Finished validation\n");
+  /// start validation
+  return true;
+}
+
+bool Solver::validateConflict (CRef confl)
+{
+  if (decisionLevel () > 0) return false;
+  
+  // -- validate confl is inconsistent with the current assignment
+  Clause &last = ca [confl];
+  for (int i = 0; i < last.size (); i++)
+    if (value (last [i]) != l_False) return false;
+  
+  // -- mark core clauses
+  int pathC = 0;
+  Lit p = lit_Undef;
+  int index = trail.size () - 1;
+  while (true)
+    {
+      Clause &c = ca [confl];
+      // -- mark as a core clause
+      c.core (1);
+      
+      for (int j = (p == lit_Undef) ? 0 : 1; j < c.size (); j++)
+        {
+          Lit q = c[j];
+          if (!seen [var (q)])
+            {
+              seen [var (q)] = 1;
+              pathC++;
+            }
+        }
+
+      while (pathC > 0 && 
+             (!seen [var (trail [index])] ||
+              reason (var (trail [index])) == CRef_Undef))
+        {
+          Var v = var (trail [index]);
+          if (seen [v])
+            {
+              // -- mark current literal as core and remove from pathC
+              seen [v] = 0;
+              confl = reason (v);
+              assert (confl == CRef_Undef);
+              core_trail [index] = true;
+              pathC--;
+            }
+          index--;
+        }
+
+      if (pathC <= 0) break;
+      
+      p = trail [index];
+      confl = reason (var (p));
+      assert (confl != CRef_Undef);
+      seen [var (p)] = 0;
+      pathC--;
+    } 
+  return true;
+}
+
+bool Solver::validateLemma (CRef cr)
+{
+  assert (decisionLevel () == 0);
+
+  Clause &lemma = ca [cr];
+
+  if (locked (lemma))
+    {
+      int i;
+      // -- unlock by rolling back the trail
+      for (i = trail.size () - 1; i >= 0; i--)
+        {
+          Var x = var (trail [i]);
+          assigns [x] = l_Undef;
+          insertVarOrder (x);
+          if (x == var (lemma [0])) break;
+        }
+      trail.shrink (i);
+      qhead = trail.size ();
+    }
+  
+  assert (!locked (lemma));
+  // -- hide the lemma from propagate
+  detachClause (cr, true);
+
+  printf ("lemma size: %d\n", lemma.size ());
+
+  newDecisionLevel ();
+  for (int i = 0; i < lemma.size (); ++i)
+    {
+      Lit q = lemma [i];
+      
+      // -- don't expect this to happen
+      if (value (q) == l_True) return false;
+
+      if (value (q) == l_Undef)
+        uncheckedEnqueue (~q);
+    }
+  // -- mark end of assumptions
+  newDecisionLevel ();
+  
+  CRef confl = propagate ();
+  // -- failed to validate
+  if (confl == CRef_Undef) return false;
+
+  assert (confl != cr);
+
+  // -- mark core clauses
+  Clause &conflC = ca [confl];
+  printf ("conflC size=%d\n", conflC.size ());
+  for (int i = 0; i < conflC.size (); ++i)
+    {
+      Var x = var (conflC [i]);
+      if (level (x) > 1) {
+        printf ("marked as seen\n");
+        seen [x] = 1;
+      }
+    }
+  
+  
+  for (int i = trail.size () - 1; i >= trail_lim[1]; i--)
+    {
+      Var x = var (trail [i]);
+      if (!seen [x]) continue;
+      
+      seen [x] = 0;
+      assert (reason (x) != CRef_Undef);
+      Clause &c = ca [reason (x)];
+      c.core (1);
+      for (int j = 0; j < c.size (); ++j)
+        if (level (var (c[j])) > 1) 
+          seen [level (var (c[j]))] = 1;
+    }
+  
+  return true;
+}
+
 
 //=================================================================================================
 // Minor methods:
@@ -628,8 +815,12 @@ lbool Solver::search(int nof_conflicts)
         if (confl != CRef_Undef){
             // CONFLICT
             conflicts++; conflictC++;
-            if (decisionLevel() == 0) return l_False;
-
+            if (decisionLevel() == 0) 
+              {
+                if (validate) proof.push (confl);
+                return l_False;
+              }
+            
             learnt_clause.clear();
             analyze(confl, learnt_clause, backtrack_level);
             cancelUntil(backtrack_level);
