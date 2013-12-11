@@ -121,6 +121,32 @@ bool Solver::valid ()
       return false;
     }
 
+
+  // shrink trail to not include any learned literals
+  int trail_end = trail.size () - 1; // last position on the trail
+  for (int i = 0; i < trail.size (); i++)
+    {
+      Var x = var (trail [i]);      
+
+      // trail ends at first learned reason
+      if (i <= trail_end &&   // still on the trail
+          reason (x) != CRef_Undef &&  // have a reason
+          ca [reason (x)].learnt ()) // that is learned
+        trail_end = i - 1;
+
+      // undo x if it is beyond the trail
+      if (i > trail_end)
+        {
+          assigns [x] = l_Undef;
+          insertVarOrder (x);
+        }
+    }
+  // -- shrink trail
+  trail.shrink (trail_end + 1);
+  // -- reset structures that depend on the trail
+  qhead = trail.size ();
+  trail_lim [0] = trail.size ();
+
   for (int i = proof.size () - 2; i >= 0; --i)
     {
       CRef cr = proof [i];
@@ -237,11 +263,12 @@ bool Solver::validateLemma (CRef cr)
         }
       trail.shrink (i);
       qhead = trail.size ();
+      trail_lim [0] = trail.size ();
     }
   
   assert (!locked (lemma));
   // -- hide the lemma from propagate
-  detachClause (cr, true);
+  if (lemma.size () > 1) detachClause (cr, true);
 
   printf ("lemma size: %d\n", lemma.size ());
 
