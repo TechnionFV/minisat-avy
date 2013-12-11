@@ -131,7 +131,10 @@ bool Solver::valid ()
       if (c.mark () == 1)
         {
           c.mark (0);
-          attachClause (cr);
+          if (c.size () > 1)
+            attachClause (cr);
+          else
+            enqueue (c[0], cr);
           continue;
         }
       // -- skip non-core clauses
@@ -402,7 +405,20 @@ void Solver::cancelUntil(int level) {
             assigns [x] = l_Undef;
             if (phase_saving > 1 || (phase_saving == 1) && c > trail_lim.last())
                 polarity[x] = sign(trail[c]);
-            insertVarOrder(x); }
+            insertVarOrder(x); 
+            
+            if (validate)
+              {
+                // -- backtracking over unit clause, removes it
+                CRef cr = reason (x);
+                if (cr != CRef_Undef && ca[cr].size () == 1)
+                  {
+                    ca[cr].mark (1);
+                    proof.push (cr);
+                  }
+              }
+            
+        }
         qhead = trail_lim[level];
         trail.shrink(trail.size() - trail_lim[level]);
         trail_lim.shrink(trail_lim.size() - level);
@@ -826,13 +842,15 @@ lbool Solver::search(int nof_conflicts)
             cancelUntil(backtrack_level);
 
             if (learnt_clause.size() == 1){
-                uncheckedEnqueue(learnt_clause[0]);
                 if (validate) 
                   {
                     // Need to log learned unit clauses in the proof
                     CRef cr = ca.alloc (learnt_clause, true);
                     proof.push (cr);
+                    uncheckedEnqueue (learnt_clause [0], cr);
                   }
+                else uncheckedEnqueue(learnt_clause[0]);
+
             }else{
                 CRef cr = ca.alloc(learnt_clause, true);
                 learnts.push(cr);
