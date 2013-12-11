@@ -186,6 +186,8 @@ void Solver::detachClause(CRef cr, bool strict) {
 
 
 void Solver::removeClause(CRef cr) {
+    // Log clause deletion
+    proof.push (cr);
     Clause& c = ca[cr];
     detachClause(cr);
     // Don't leave pointers to free'd memory!
@@ -632,9 +634,13 @@ lbool Solver::search(int nof_conflicts)
 
             if (learnt_clause.size() == 1){
                 uncheckedEnqueue(learnt_clause[0]);
+                // Need to log learned unit clauses in the proof
+                CRef cr = ca.alloc (learnt_clause, true);
+                proof.push (cr);
             }else{
                 CRef cr = ca.alloc(learnt_clause, true);
                 learnts.push(cr);
+                proof.push(cr);
                 attachClause(cr);
                 claBumpActivity(ca[cr]);
                 uncheckedEnqueue(learnt_clause[0], cr);
@@ -902,6 +908,11 @@ void Solver::relocAll(ClauseAllocator& to)
     for (int i = 0; i < learnts.size(); i++)
         ca.reloc(learnts[i], to);
 
+    // Clausal proof:
+    //
+    for (int i = 0; i < proof.size (); i++)
+      ca.reloc (proof[i], to);
+    
     // All original:
     //
     for (int i = 0; i < clauses.size(); i++)
