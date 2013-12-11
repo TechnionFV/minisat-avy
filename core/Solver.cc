@@ -137,6 +137,7 @@ bool Solver::valid ()
       // undo x if it is beyond the trail
       if (i > trail_end)
         {
+          assert (reason (x) != CRef_Undef);
           assigns [x] = l_Undef;
           insertVarOrder (x);
         }
@@ -278,7 +279,7 @@ bool Solver::validateLemma (CRef cr)
       Lit q = lemma [i];
       
       // -- don't expect this to happen
-      if (value (q) == l_True) return false;
+      if (value (q) == l_True) return false; 
 
       if (value (q) == l_Undef)
         uncheckedEnqueue (~q);
@@ -288,7 +289,12 @@ bool Solver::validateLemma (CRef cr)
   
   CRef confl = propagate ();
   // -- failed to validate
-  if (confl == CRef_Undef) return false;
+  if (confl == CRef_Undef) 
+    {
+      printf ("No conflict. Failed validation\n");
+      return false;
+    }
+  
 
   assert (confl != cr);
 
