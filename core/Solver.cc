@@ -148,6 +148,11 @@ bool Solver::valid ()
   qhead = trail.size ();
   trail_lim [0] = trail.size ();
 
+
+  /// XXX 
+  /// XXX Need to put learned units on the trail. 
+  /// XXX Otherwise they do not take effect!
+  /// XXX 
   for (int i = proof.size () - 2; i >= 0; --i)
     {
       CRef cr = proof [i];
