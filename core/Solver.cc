@@ -115,45 +115,30 @@ bool Solver::valid ()
   core_trail.clear ();
   core_trail.growTo (trail.size (), false);
 
-  if (!validateConflict (proof.last ())) 
+  // -- mark variables that have core literals on the trail
+  vec<bool> core_vars (nVars(), false);
+
+  // -- final conflict clause is in the core
+  Clause &last = ca [proof.last ()];
+  last.core (1);
+  // -- mark all reasons for the final conflict as core
+  for (int i = 0; i < last.size (); i++)
     {
-      if (verbosity >= 1) printf ("Failed to validate the conflict\n");
-      return false;
+      // -- validate that the clause is really a conflict clause
+      if (value (last [i]) != l_False) return false;
+      Var x = var (last [i]);
+      CRef res = reason (x);
+      // -- if the reason is deleted, mark the variable that
+      // -- contributed the unit literal as core
+      if (res != CRef_Undef) ca [res].core (1);
+      else core_vars[x] = true;
     }
 
+  int trail_sz = trail.size ();
   ok = true;
-
-  // shrink trail to not include any learned literals
-  int trail_end = trail.size (); // last position on the trail
-  for (int i = 0; i < trail.size (); i++)
-    {
-      Var x = var (trail [i]);      
-
-      // trail ends at first learned reason
-      if (i < trail_end &&   // still on the trail
-          reason (x) != CRef_Undef &&  // have a reason
-          ca [reason (x)].learnt ()) // that is learned
-        trail_end = i;
-
-      // undo x if it is beyond the trail
-      if (i >= trail_end)
-        {
-          assigns [x] = l_Undef;
-          insertVarOrder (x);
-        }
-    }
-  // -- shrink trail
-  trail.shrink (trail_end);
-  // -- reset structures that depend on the trail
-  qhead = trail.size ();
-  trail_lim [0] = trail.size ();
-
-
-  /// XXX 
-  /// XXX Need to put learned units on the trail. 
-  /// XXX Otherwise they do not take effect!
-  /// XXX 
-  for (int i = proof.size () - 2; i >= 0; --i)
+  // -- move back through the proof, shrinking the trail and
+  // -- validating the clauses
+  for (int i = proof.size () - 2; i >= 0; i--)
     {
       CRef cr = proof [i];
       assert (cr != CRef_Undef);
@@ -162,98 +147,78 @@ bool Solver::valid ()
       // -- resurect deleted clauses
       if (c.mark () == 1)
         {
-          printf ("Resurecting lemma: %d\n", i);
-
+          // -- undelete
           c.mark (0);
-          if (c.size () > 1)
+          Var x = var (c[0]);
+          // -- check if this was a reason clause
+          if (c.size () > 1 && 
+              value (c[0]) == l_True &&
+              reason (x) == CRef_Undef)
             {
-              assert (value (c[0]) != l_False);
-              assert (value (c[1]) != l_False);
-              attachClause (cr);
+              assert (0 && "In validate mode reasons should not be deleted");
+              // XXX problem. the clause can be unit in the current trail, 
+              // XXX but not unit in the trail to the right of where c[0] is
+              bool unit = true;
+              for (int j = 1; unit && j < c.size (); j++)
+                unit = (value(c[j]) == l_False);
+              if (unit) 
+                {
+                  // -- make into a reason
+                  vardata [x].reason = cr;
+                  // -- mark as core if the variable was core
+                  if (core_vars [x]) c.core (1);
+                }
+              else
+                // -- not a reason, just attach it
+                attachClause (cr);
             }
-          else
-            uncheckedEnqueue (c[0], cr);
+          else attachClause (cr);
+          
           continue;
         }
-      // -- skip non-core clauses
-      if (!c.core ()) continue;
-  
-      // -- core clause, need to validate
-      printf ("Validating lemma: %d\n", i);
-      if (!validateLemma (cr)) 
+
+      // -- detach the clause
+      if (locked (c))
         {
-          if (verbosity >= 1) printf ("Failed to validate a lemma\n");
-          return false;
+          // XXX This assert is wrong. The trail can have elements propagated from c[0]
+          // XXX Need to roll the trail back until the assert becomes true.
+          assert (c[0] == trail [trail_sz - 1]);
+          for (int j = j; j < c.size (); j++)
+          trail_sz--;
         }
-      else if (verbosity >= 1)
-        printf ("Validated lemma: %d\n", i);
-
-      // -- reset to good state
-      cancelUntil (0);
-      ok = true;      
+      // -- unit clauses don't need to be detached from watched literals
+      if (c.size () > 1) detachClause (cr);
+      // -- mark clause deleted
+      c.mark (1);
+      // -- unassign the variable
+      assigns [var (c[0])] = l_Undef;
+      // -- put it back in order heap in case we want to restart solving in the future
+      insertVarOrder (var (c[0]));
+            
+      if (c.core ())
+        {
+          // -- put trail in a good state
+          trail.shrink (trail.size () - trail_sz);
+          qhead = trail.size ();
+          trail_lim [0] = trail.size ();
+          if (!validLemma (c, core_vars)) return false;
+        }
+      
     }
-  
-
   printf ("Finished validation\n");
   /// start validation
   return true;
 }
 
-bool Solver::validateConflict (CRef confl)
+bool Solver::validLemma (CRef cr, vec<bool> &core_vars)
 {
-  if (decisionLevel () > 0) return false;
+  assert (decisionLevel () == 0);
+  assert (ok);
   
-  // -- validate confl is inconsistent with the current assignment
-  Clause &last = ca [confl];
-  for (int i = 0; i < last.size (); i++)
-    if (value (last [i]) != l_False) return false;
+  Clause &lemma = ca [cr];
+  assert (lemma.core () == 1);
+  assert (!locked (lemma));
   
-  // -- mark core clauses
-  int pathC = 0;
-  Lit p = lit_Undef;
-  int index = trail.size () - 1;
-  while (true)
-    {
-      Clause &c = ca [confl];
-      // -- mark as a core clause
-      c.core (1);
-      
-      for (int j = (p == lit_Undef) ? 0 : 1; j < c.size (); j++)
-        {
-          Lit q = c[j];
-          if (!seen [var (q)])
-            {
-              seen [var (q)] = 1;
-              pathC++;
-            }
-        }
-
-      while (pathC > 0 && 
-             (!seen [var (trail [index])] ||
-              reason (var (trail [index])) == CRef_Undef))
-        {
-          Var v = var (trail [index]);
-          if (seen [v])
-            {
-              // -- mark current literal as core and remove from pathC
-              seen [v] = 0;
-              confl = reason (v);
-              assert (confl == CRef_Undef);
-              core_trail [index] = true;
-              pathC--;
-            }
-          index--;
-        }
-
-      if (pathC <= 0) break;
-      
-      p = trail [index];
-      confl = reason (var (p));
-      assert (confl != CRef_Undef);
-      seen [var (p)] = 0;
-      pathC--;
-    } 
-  return true;
 }
 
 bool Solver::validateLemma (CRef cr)
@@ -273,7 +238,7 @@ bool Solver::validateLemma (CRef cr)
           insertVarOrder (x);
           if (x == var (lemma [0])) break;
         }
-      trail.shrink (i);
+      trail.shrink (trail.size () - i);
       qhead = trail.size ();
       trail_lim [0] = trail.size ();
     }
@@ -429,7 +394,7 @@ void Solver::removeClause(CRef cr) {
     Clause& c = ca[cr];
     detachClause(cr);
     // Don't leave pointers to free'd memory!
-    if (locked(c)) vardata[var(c[0])].reason = CRef_Undef;
+    if (locked(c) && !validate) vardata[var(c[0])].reason = CRef_Undef;
     c.mark(1); 
     ca.free(cr);
 }
