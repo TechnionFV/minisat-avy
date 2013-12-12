@@ -112,8 +112,6 @@ bool Solver::valid ()
 
   if (proof.size () == 0) return true;
 
-  core_trail.clear ();
-  core_trail.growTo (trail.size (), false);
 
   // -- mark variables that have core literals on the trail
   vec<bool> core_vars (nVars(), false);
@@ -172,7 +170,7 @@ bool Solver::valid ()
                 // -- not a reason, just attach it
                 attachClause (cr);
             }
-          else attachClause (cr);
+          else if (!locked (c)) attachClause (cr);
           
           continue;
         }
@@ -180,8 +178,14 @@ bool Solver::valid ()
       // -- detach the clause
       if (locked (c))
         {
-          // XXX This assert is wrong. The trail can have elements propagated from c[0]
-          // XXX Need to roll the trail back until the assert becomes true.
+          // -- undo the bcp
+          while (trail[trail_sz - 1] != c[0]) 
+            {
+              Var x = var (trail [trail_sz - 1]);
+              assigns [x] = l_Undef;
+              insertVarOrder (x);
+              trail_sz--;
+            }
           assert (c[0] == trail [trail_sz - 1]);
           for (int j = j; j < c.size (); j++)
           trail_sz--;
@@ -201,7 +205,7 @@ bool Solver::valid ()
           trail.shrink (trail.size () - trail_sz);
           qhead = trail.size ();
           trail_lim [0] = trail.size ();
-          if (!validLemma (c, core_vars)) return false;
+          if (!validLemma (cr, core_vars)) return false;
         }
       
     }
@@ -218,77 +222,34 @@ bool Solver::validLemma (CRef cr, vec<bool> &core_vars)
   Clause &lemma = ca [cr];
   assert (lemma.core () == 1);
   assert (!locked (lemma));
-  
-}
 
-bool Solver::validateLemma (CRef cr)
-{
-  assert (decisionLevel () == 0);
-
-  Clause &lemma = ca [cr];
-
-  if (false && locked (lemma))
-    {
-      int i;
-      // -- unlock by rolling back the trail
-      for (i = trail.size () - 1; i >= 0; i--)
-        {
-          Var x = var (trail [i]);
-          assigns [x] = l_Undef;
-          insertVarOrder (x);
-          if (x == var (lemma [0])) break;
-        }
-      trail.shrink (trail.size () - i);
-      qhead = trail.size ();
-      trail_lim [0] = trail.size ();
-    }
-  
-  assert (!locked (lemma));
-  // -- hide the lemma from propagate
-  if (lemma.size () > 1) detachClause (cr, true);
-  // -- mark deleted
-  lemma.mark (1);
-
-  printf ("lemma size: %d\n", lemma.size ());
-
+  // -- go to decision level 1
   newDecisionLevel ();
   for (int i = 0; i < lemma.size (); ++i)
-    {
-      Lit q = lemma [i];
-      
-      // -- don't expect this to happen
-      if (value (q) == l_True) return false; 
-
-      if (value (q) == l_Undef)
-        uncheckedEnqueue (~q);
-    }
-  // -- mark end of assumptions
+    // -- using checked enqueue because some literals
+    // -- might already by on the trail
+    enqueue (~lemma [i]);
+  
+  // -- go to decision level 2
   newDecisionLevel ();
   
   CRef confl = propagate ();
-  // -- failed to validate
-  if (confl == CRef_Undef) 
-    {
-      printf ("No conflict. Failed validation\n");
-      return false;
-    }
-  
-
-  assert (confl != cr);
-
-  // -- mark core clauses
+  if (confl == CRef_Undef) return false;
   Clause &conflC = ca [confl];
-  printf ("conflC size=%d\n", conflC.size ());
   for (int i = 0; i < conflC.size (); ++i)
     {
       Var x = var (conflC [i]);
-      if (level (x) > 1) {
-        printf ("marked as seen\n");
-        seen [x] = 1;
-      }
+      // -- if the variable got value by propagation, 
+      // -- mark it to be unrolled
+      if (level (x) > 1) seen [x] = 1;
+      else if (level (x) <= 0) 
+        {
+          CRef r = reason (x);
+          if (r != CRef_Undef) ca[r].core (1);
+          else core_vars [x] = true;
+        }
     }
-  
-  
+
   for (int i = trail.size () - 1; i >= trail_lim[1]; i--)
     {
       Var x = var (trail [i]);
@@ -298,12 +259,34 @@ bool Solver::validateLemma (CRef cr)
       assert (reason (x) != CRef_Undef);
       Clause &c = ca [reason (x)];
       c.core (1);
-      for (int j = 0; j < c.size (); ++j)
-        if (level (var (c[j])) > 1) 
-          seen [level (var (c[j]))] = 1;
+
+      // -- for all other literals in the reason
+      for (int j = 1; j < c.size (); ++j)
+        {
+          Var y = var (c [j]);
+          assert (value (y) == l_False);
+
+          // -- if the literal is assigned at level 2, 
+          // -- mark it for processing
+          if (level (y) > 1) seen [y] = 1;
+          // -- else if the literal is assigned at level 0,
+          // -- mark its reason clause as core
+          else if (level (y) <= 0)
+            {
+              // -- mark the reason for y as core
+              CRef yReason = reason (y);
+              if (yReason != CRef_Undef) 
+                ca [yReason].core (1);
+              else
+                core_vars [y] = true;
+            }
+        }
     }
-  
+  // reset
+  cancelUntil (0);
+  ok = true;
   return true;
+
 }
 
 
