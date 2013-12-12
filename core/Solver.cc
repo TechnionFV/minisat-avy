@@ -153,6 +153,7 @@ bool Solver::valid ()
               value (c[0]) == l_True &&
               reason (x) == CRef_Undef)
             {
+              // XXX Bad assert. Might get here when x is part of the original clauses.
               assert (0 && "In validate mode reasons should not be deleted");
               // XXX problem. the clause can be unit in the current trail, 
               // XXX but not unit in the trail to the right of where c[0] is
