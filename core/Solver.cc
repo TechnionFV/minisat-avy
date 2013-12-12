@@ -121,29 +121,29 @@ bool Solver::valid ()
       return false;
     }
 
+  ok = true;
 
   // shrink trail to not include any learned literals
-  int trail_end = trail.size () - 1; // last position on the trail
+  int trail_end = trail.size (); // last position on the trail
   for (int i = 0; i < trail.size (); i++)
     {
       Var x = var (trail [i]);      
 
       // trail ends at first learned reason
-      if (i <= trail_end &&   // still on the trail
+      if (i < trail_end &&   // still on the trail
           reason (x) != CRef_Undef &&  // have a reason
           ca [reason (x)].learnt ()) // that is learned
-        trail_end = i - 1;
+        trail_end = i;
 
       // undo x if it is beyond the trail
-      if (i > trail_end)
+      if (i >= trail_end)
         {
-          assert (reason (x) != CRef_Undef);
           assigns [x] = l_Undef;
           insertVarOrder (x);
         }
     }
   // -- shrink trail
-  trail.shrink (trail_end + 1);
+  trail.shrink (trail_end);
   // -- reset structures that depend on the trail
   qhead = trail.size ();
   trail_lim [0] = trail.size ();
@@ -151,25 +151,29 @@ bool Solver::valid ()
   for (int i = proof.size () - 2; i >= 0; --i)
     {
       CRef cr = proof [i];
-      if (cr == CRef_Undef) continue;
+      assert (cr != CRef_Undef);
       Clause &c = ca [cr];
       
       // -- resurect deleted clauses
       if (c.mark () == 1)
         {
+          printf ("Resurecting lemma: %d\n", i);
+
           c.mark (0);
           if (c.size () > 1)
-            attachClause (cr);
+            {
+              assert (value (c[0]) != l_False);
+              assert (value (c[1]) != l_False);
+              attachClause (cr);
+            }
           else
-            enqueue (c[0], cr);
+            uncheckedEnqueue (c[0], cr);
           continue;
         }
       // -- skip non-core clauses
       if (!c.core ()) continue;
   
       // -- core clause, need to validate
-      cancelUntil (0);
-      ok = true;
       printf ("Validating lemma: %d\n", i);
       if (!validateLemma (cr)) 
         {
@@ -178,8 +182,10 @@ bool Solver::valid ()
         }
       else if (verbosity >= 1)
         printf ("Validated lemma: %d\n", i);
-        
-      
+
+      // -- reset to good state
+      cancelUntil (0);
+      ok = true;      
     }
   
 
@@ -251,7 +257,7 @@ bool Solver::validateLemma (CRef cr)
 
   Clause &lemma = ca [cr];
 
-  if (locked (lemma))
+  if (false && locked (lemma))
     {
       int i;
       // -- unlock by rolling back the trail
@@ -270,6 +276,8 @@ bool Solver::validateLemma (CRef cr)
   assert (!locked (lemma));
   // -- hide the lemma from propagate
   if (lemma.size () > 1) detachClause (cr, true);
+  // -- mark deleted
+  lemma.mark (1);
 
   printf ("lemma size: %d\n", lemma.size ());
 
@@ -882,7 +890,12 @@ lbool Solver::search(int nof_conflicts)
                     proof.push (cr);
                     uncheckedEnqueue (learnt_clause [0], cr);
                   }
-                else uncheckedEnqueue(learnt_clause[0]);
+                else 
+                  {
+                    assert (0);
+                    uncheckedEnqueue(learnt_clause[0]);
+                  }
+                
 
             }else{
                 CRef cr = ca.alloc(learnt_clause, true);
@@ -890,6 +903,7 @@ lbool Solver::search(int nof_conflicts)
                 if (validate) proof.push(cr);
                 attachClause(cr);
                 claBumpActivity(ca[cr]);
+                assert (cr != CRef_Undef);
                 uncheckedEnqueue(learnt_clause[0], cr);
             }
 
