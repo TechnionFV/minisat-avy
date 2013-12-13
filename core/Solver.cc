@@ -202,6 +202,16 @@ bool Solver::valid ()
               assigns [x] = l_Undef;
               insertVarOrder (x);
               trail_sz--;
+
+              CRef r = reason (x);
+              assert (r != CRef_Undef || !core_vars[x]);
+              // -- mark literals of core clause as core
+              if (r != CRef_Undef && ca [r].core () == 1)
+                {
+                  Clause &rc = ca [r];
+                  for (int j = 1; j < rc.size (); ++j)
+                    markCore (var (rc [j]));
+                }
             }
           assert (c[0] == trail [trail_sz - 1]);
           // -- unassign the variable
@@ -237,7 +247,6 @@ bool Solver::valid ()
 
 bool Solver::validLemma (CRef cr)
 {
-  assert (0);
   assert (decisionLevel () == 0);
   assert (ok);
   
@@ -277,11 +286,12 @@ bool Solver::validLemma (CRef cr)
       Clause &c = ca [reason (x)];
       c.core (1);
 
+      assert (value (c[0]) == l_True);
       // -- for all other literals in the reason
       for (int j = 1; j < c.size (); ++j)
         {
           Var y = var (c [j]);
-          assert (value (y) == l_False);
+          assert (value (c [j]) == l_False);
 
           // -- if the literal is assigned at level 2, 
           // -- mark it for processing
