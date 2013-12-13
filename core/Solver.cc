@@ -153,19 +153,32 @@ bool Solver::valid ()
               value (c[0]) == l_True &&
               reason (x) == CRef_Undef)
             {
-              // XXX Bad assert. Might get here when x is part of the original clauses.
-              assert (0 && "In validate mode reasons should not be deleted");
-              // XXX problem. the clause can be unit in the current trail, 
-              // XXX but not unit in the trail to the right of where c[0] is
               bool unit = true;
               for (int j = 1; unit && j < c.size (); j++)
                 unit = (value(c[j]) == l_False);
               if (unit) 
                 {
-                  // -- make into a reason
-                  vardata [x].reason = cr;
-                  // -- mark as core if the variable was core
-                  if (core_vars [x]) c.core (1);
+                  for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 1;
+                  
+                  // -- check if all assigned literals of c appear before c[0]
+                  bool dummy = false;
+                  for (int j = trail.size () - 1; !dummy && j >= 0; j--)
+                    {
+                      Var x = var (trail [j]);
+                      if (x == var (c[0])) break;
+                      dummy = (seen [x] == 1);
+                    }
+                  
+                  if (!dummy)
+                    {
+                      // -- make into a reason
+                      vardata [x].reason = cr;
+                      // -- mark as core if the variable was core
+                      if (core_vars [x]) c.core (1);
+                    }
+
+                  for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 0;
+
                 }
               else
                 // -- not a reason, just attach it
