@@ -114,7 +114,8 @@ bool Solver::valid ()
 
 
   // -- mark variables that have core literals on the trail
-  vec<bool> core_vars (nVars(), false);
+  core_vars.clear ();
+  core_vars.growTo (nVars (), false);
 
   // -- final conflict clause is in the core
   Clause &last = ca [proof.last ()];
@@ -124,14 +125,7 @@ bool Solver::valid ()
     {
       // -- validate that the clause is really a conflict clause
       if (value (last [i]) != l_False) return false;
-      Var x = var (last [i]);
-      CRef res = reason (x);
-      // -- if the reason is deleted, mark the variable that
-      // -- contributed the unit literal as core
-      if (res != CRef_Undef) ca [res].core (1);
-      else  core_vars[x] = true; 
-      
-      
+      markCore (var (last [i]));
     }
 
   int trail_sz = trail.size ();
@@ -178,7 +172,11 @@ bool Solver::valid ()
                       // -- make into a reason
                       vardata [x].reason = cr;
                       // -- mark as core if the variable was core
-                      if (core_vars [x]) c.core (1);
+                      if (core_vars [x]) 
+                        { 
+                          c.core (1);
+                          core_vars [x] = false;
+                        }
                     }
 
                   for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 0;
@@ -226,7 +224,7 @@ bool Solver::valid ()
           qhead = trail.size ();
           trail_lim [0] = trail.size ();
           if (verbosity >= 2) printf ("VALIDATING\n");
-          if (!validLemma (cr, core_vars)) return false;
+          if (!validLemma (cr)) return false;
         }
       else if (verbosity >= 2) printf ("SKIPPED\n");
 
@@ -237,7 +235,7 @@ bool Solver::valid ()
   return true;
 }
 
-bool Solver::validLemma (CRef cr, vec<bool> &core_vars)
+bool Solver::validLemma (CRef cr)
 {
   assert (0);
   assert (decisionLevel () == 0);
@@ -266,12 +264,7 @@ bool Solver::validLemma (CRef cr, vec<bool> &core_vars)
       // -- if the variable got value by propagation, 
       // -- mark it to be unrolled
       if (level (x) > 1) seen [x] = 1;
-      else if (level (x) <= 0) 
-        {
-          CRef r = reason (x);
-          if (r != CRef_Undef) ca[r].core (1);
-          else core_vars [x] = true;
-        }
+      else if (level (x) <= 0) markCore (x);
     }
 
   for (int i = trail.size () - 1; i >= trail_lim[1]; i--)
@@ -296,14 +289,8 @@ bool Solver::validLemma (CRef cr, vec<bool> &core_vars)
           // -- else if the literal is assigned at level 0,
           // -- mark its reason clause as core
           else if (level (y) <= 0)
-            {
-              // -- mark the reason for y as core
-              CRef yReason = reason (y);
-              if (yReason != CRef_Undef) 
-                ca [yReason].core (1);
-              else
-                core_vars [y] = true;
-            }
+            // -- mark the reason for y as core
+            markCore (y);
         }
     }
   // reset

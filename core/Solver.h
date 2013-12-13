@@ -64,7 +64,14 @@ public:
     bool    solve        (Lit p, Lit q, Lit r);     // Search for a model that respects three assumptions.
     bool    okay         () const;                  // FALSE means solver is in a conflicting state
     bool    valid        ();                           // FALSE means failed validation
-    bool    validLemma   (CRef cr, vec<bool> &core_vars);
+    bool    validLemma   (CRef cr);
+
+    bool    markCore (Var x) 
+    {
+      CRef cr = reason (x);
+      if (cr != CRef_Undef) ca[cr].core (1);
+      else core_vars [x] = true;
+    }
 
     void    toDimacs     (FILE* f, const vec<Lit>& assumps);            // Write CNF to file in DIMACS-format.
     void    toDimacs     (const char *file, const vec<Lit>& assumps);
@@ -175,6 +182,7 @@ protected:
     vec<CRef>           clauses;          // List of problem clauses.
     vec<CRef>           learnts;          // List of learnt clauses.
     vec<CRef>           proof;            // Clausal proof.
+    vec<bool>           core_vars;
     double              cla_inc;          // Amount to bump next clause with.
     vec<double>         activity;         // A heuristic measurement of the activity of a variable.
     double              var_inc;          // Amount to bump next variable with.
