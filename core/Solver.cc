@@ -508,6 +508,53 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     }
 }
 
+bool Solver::analyzeShared(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
+{
+    int pathC = 0;
+    Lit p     = lit_Undef;
+
+    // Needed?! I think not, but... for now.
+    vec<char> seen1(nVars(), 0);
+
+    // Generate conflict clause:
+    //
+    int index   = trail.size() - 1;
+    do{
+        assert(confl != CRef_Undef);
+        Clause& c = ca[confl];
+
+        if (c.learnt())
+            claBumpActivity(c);
+
+        if (c.isA()) { // For now it is only A - when no order, either A or B mode.
+            for (int j = 1; j < c.size(); j++) { // starting from 1, the first literal is what brought us to this function (pivot).
+                Lit q = c[j];
+
+                if (!seen1[var(q)] && level(var(q)) > 0) {
+                  // ?? varBumpActivity(var(q));
+                  seen1[var(q)] = 1;
+                  if (shared[var(q)] == false) // Not shared? Resolve with.
+                    pathC++;
+                  else
+                    out_learnt.push(q);
+                }
+            }
+        }
+
+        // Select next clause to look at:
+        while (!seen1[var(trail[index--])] && index >= 0);
+
+        if (index < 0) break; // Can this happen?
+
+        p     = trail[index+1];
+        confl = reason(var(p));
+        seen1[var(p)] = 0;
+        pathC--;
+    }while (pathC > 0 && confl != CRef_Undef); // If we encounter a decision, bailout. Fail...
+
+    return (pathC == 0); // Indicates if out_learnt is all shared.
+}
+
 
 // Check if 'p' can be removed. 'abstract_levels' is used to abort early if the algorithm is
 // visiting literals at levels that cannot be removed later.
