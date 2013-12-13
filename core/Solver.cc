@@ -129,7 +129,9 @@ bool Solver::valid ()
       // -- if the reason is deleted, mark the variable that
       // -- contributed the unit literal as core
       if (res != CRef_Undef) ca [res].core (1);
-      else core_vars[x] = true;
+      else  core_vars[x] = true; 
+      
+      
     }
 
   int trail_sz = trail.size ();
@@ -142,6 +144,8 @@ bool Solver::valid ()
       assert (cr != CRef_Undef);
       Clause &c = ca [cr];
       
+      if (verbosity >= 2) printf ("Validating lemma #%d ... ", i);
+
       // -- resurect deleted clauses
       if (c.mark () == 1)
         {
@@ -186,6 +190,7 @@ bool Solver::valid ()
             }
           else if (!locked (c)) attachClause (cr);
           
+          if (verbosity >= 2) printf ("RESURECTED\n");
           continue;
         }
 
@@ -201,26 +206,30 @@ bool Solver::valid ()
               trail_sz--;
             }
           assert (c[0] == trail [trail_sz - 1]);
-          for (int j = j; j < c.size (); j++)
+          // -- unassign the variable
+          assigns [var (c[0])] = l_Undef;
+          // -- put it back in order heap in case we want to restart
+          // -- solving in the future
+          insertVarOrder (var (c[0]));
           trail_sz--;
         }
       // -- unit clauses don't need to be detached from watched literals
       if (c.size () > 1) detachClause (cr);
       // -- mark clause deleted
       c.mark (1);
-      // -- unassign the variable
-      assigns [var (c[0])] = l_Undef;
-      // -- put it back in order heap in case we want to restart solving in the future
-      insertVarOrder (var (c[0]));
+
             
-      if (c.core ())
+      if (c.core () == 1)
         {
           // -- put trail in a good state
           trail.shrink (trail.size () - trail_sz);
           qhead = trail.size ();
           trail_lim [0] = trail.size ();
+          if (verbosity >= 2) printf ("VALIDATING\n");
           if (!validLemma (cr, core_vars)) return false;
         }
+      else if (verbosity >= 2) printf ("SKIPPED\n");
+
       
     }
   printf ("Finished validation\n");
@@ -230,6 +239,7 @@ bool Solver::valid ()
 
 bool Solver::validLemma (CRef cr, vec<bool> &core_vars)
 {
+  assert (0);
   assert (decisionLevel () == 0);
   assert (ok);
   
@@ -858,10 +868,7 @@ lbool Solver::search(int nof_conflicts)
                     uncheckedEnqueue (learnt_clause [0], cr);
                   }
                 else 
-                  {
-                    assert (0);
-                    uncheckedEnqueue(learnt_clause[0]);
-                  }
+                  uncheckedEnqueue(learnt_clause[0]);
                 
 
             }else{
