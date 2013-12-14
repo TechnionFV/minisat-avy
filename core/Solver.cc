@@ -262,15 +262,15 @@ bool Solver::validLemma (CRef cr)
 
   // -- go to decision level 1
   newDecisionLevel ();
-  // bool hasUndef = false;
-  // for (int i = 0; i < lemma.size (); ++i)
-  //   {
-  //     hasUndef = hasUndef || value (lemma [i]) == l_Undef;
-  //     // -- using checked enqueue because some literals
-  //     // -- might already by on the trail
-  //     enqueue (~lemma [i]);
-  //   }
-  // assert (hasUndef);
+  //bool hasUndef = false;
+  for (int i = 0; i < lemma.size (); ++i)
+    {
+      //  hasUndef = hasUndef || value (lemma [i]) == l_Undef;
+      // -- using checked enqueue because some literals
+      // -- might already by on the trail
+      enqueue (~lemma [i]);
+    }
+  //  assert (hasUndef);
   
   // -- go to decision level 2
   newDecisionLevel ();
