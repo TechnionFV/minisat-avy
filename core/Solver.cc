@@ -180,13 +180,19 @@ bool Solver::valid ()
                     }
 
                   for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 0;
-
+                  attachClause (cr);
                 }
               else
-                // -- not a reason, just attach it
-                attachClause (cr);
+                {
+                  assert (ca [cr].size () >= 2);
+                  //assert (value (ca [cr][0]) != l_False);
+                  //assert (value (ca [cr][1]) != l_False);
+                  // -- not a reason, just attach it
+                  attachClause (cr);
+                }
+              
             }
-          else if (!locked (c)) attachClause (cr);
+          else attachClause (cr);
           
           if (verbosity >= 2) printf ("RESURECTED\n");
           continue;
@@ -256,16 +262,25 @@ bool Solver::validLemma (CRef cr)
 
   // -- go to decision level 1
   newDecisionLevel ();
-  for (int i = 0; i < lemma.size (); ++i)
-    // -- using checked enqueue because some literals
-    // -- might already by on the trail
-    enqueue (~lemma [i]);
+  // bool hasUndef = false;
+  // for (int i = 0; i < lemma.size (); ++i)
+  //   {
+  //     hasUndef = hasUndef || value (lemma [i]) == l_Undef;
+  //     // -- using checked enqueue because some literals
+  //     // -- might already by on the trail
+  //     enqueue (~lemma [i]);
+  //   }
+  // assert (hasUndef);
   
   // -- go to decision level 2
   newDecisionLevel ();
   
   CRef confl = propagate ();
-  if (confl == CRef_Undef) return false;
+  if (confl == CRef_Undef) 
+    { 
+      printf ("No Conflict from propagate()\n");
+      return false;
+    }
   Clause &conflC = ca [confl];
   for (int i = 0; i < conflC.size (); ++i)
     {
