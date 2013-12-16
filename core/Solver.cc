@@ -169,20 +169,23 @@ bool Solver::valid ()
               value (c[0]) == l_True &&
               reason (x) == CRef_Undef)
             {
+              // -- check that the clause is unit under current assignment
               bool unit = true;
               for (int j = 1; unit && j < c.size (); j++)
                 unit = (value(c[j]) == l_False);
               if (unit) 
                 {
+                  // -- check that the clause is unit at the time c[0]
+                  // -- is assigned
                   for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 1;
                   
                   // -- check if all assigned literals of c appear before c[0]
                   bool dummy = false;
                   for (int j = trail.size () - 1; !dummy && j >= 0; j--)
                     {
-                      Var x = var (trail [j]);
-                      if (x == var (c[0])) break;
-                      dummy = (seen [x] == 1);
+                      Var y = var (trail [j]);
+                      if (y == var (c[0])) break;
+                      dummy = (seen [y] == 1);
                     }
                   
                   if (!dummy)
@@ -198,20 +201,9 @@ bool Solver::valid ()
                     }
 
                   for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 0;
-                  attachClause (cr);
-                }
-              else
-                {
-                  assert (ca [cr].size () >= 2);
-                  //assert (value (ca [cr][0]) != l_False);
-                  //assert (value (ca [cr][1]) != l_False);
-                  // -- not a reason, just attach it
-                  attachClause (cr);
-                }
-              
+                }              
             }
-          else attachClause (cr);
-          
+          attachClause (cr); 
           if (verbosity >= 2) printf ("RESURECTED\n");
           continue;
         }
