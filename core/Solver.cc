@@ -441,7 +441,7 @@ void Solver::cancelUntil(int level) {
               {
                 // -- backtracking over unit clause, removes it
                 CRef cr = reason (x);
-                if (cr != CRef_Undef && ca[cr].size () == 1)
+                if (cr != CRef_Undef && ca[cr].learnt () && ca[cr].size () == 1)
                   {
                     ca[cr].mark (1);
                     proof.push (cr);
