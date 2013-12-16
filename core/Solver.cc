@@ -105,11 +105,29 @@ Solver::~Solver()
 {
 }
 
+struct scopped_validate
+{
+  Solver &m_s;
+  bool m_validate;
+  
+  scopped_validate (Solver &s, bool validate) : m_s (s) 
+  {
+    m_validate = m_s.validate;
+    m_s.validate = validate;
+  }
+  ~scopped_validate () { m_s.validate = m_validate; }
+};
+  
+
 bool Solver::valid ()
 {
   if (!validate) return true;
   assert (!ok);
 
+  // -- turn validate mode off temporarily so that the proof is not
+  // -- logged while validation is hapenning
+  scopped_validate sv(*this, false);
+  
   if (proof.size () == 0) return true;
 
 
