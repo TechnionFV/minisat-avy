@@ -123,13 +123,14 @@ Var Solver::newVar(bool sign, bool dvar)
     //activity .push(0);
     activity .push(rnd_init_act ? drand(random_seed) * 0.00001 : 0);
     seen     .push(0);
+    seenSrd  .push(0);
     polarity .push(sign);
     decision .push();
     trail    .capacity(v+1);
     shared   .push(false);
     setDecisionVar(v, dvar);
 
-    if (v == 200) markCurrentAsA();
+    if (v == 2000) markCurrentAsA();
 
     return v;
 }
@@ -285,7 +286,7 @@ Lit Solver::pickBranchLit()
 |        rest of literals. There may be others from the same level though.
 |  
 |________________________________________________________________________________________________@*/
-void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
+int Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
 {
     int pathC = 0;
     Lit p     = lit_Undef;
@@ -305,7 +306,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     
     // remain in B mode while the decisions are in B
     bool inBMode = !isLocalA(last_decision_var ());
-    
+    if (!inBMode) printf("In A Mode\n");
     /*if (inBMode)
       {
         // Question:
@@ -357,6 +358,20 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         if (c.learnt())
             claBumpActivity(c);
 
+        if (inBMode && c.isA()) {
+            vec<Lit> sharedCls;
+            bool success = analyzeShared(confl, sharedCls);
+            assert(success == true); // Just for now.
+            CRef cr = ca.alloc(sharedCls, true);
+            learnts.push(cr);
+            Clause& s = ca[cr];
+            s.setA();
+            attachClause(cr);
+            vardata[var(p)].reason = cr; // Change the reason?
+            c = ca[cr];
+            for (int j = 1; j < c.size(); j++)
+                if (isLocalA(var(c[j]))) assert(false && "Local A in shared clause");
+        }
         for (int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++){
             Lit q = c[j];
 
@@ -367,14 +382,11 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
                 pathC++;
               /*  if in B_MODE, put A-locals into a special queue */
               else if (inBMode && isLocalA (var (q)))
-                pathA++;
+                assert(false);
               else
                 out_learnt.push(q);
             }
         }
-        
-        //for (int x = 0; x < nVars(); x++)
-        //    assert(!seen[x] == 1 || level(x) > 0);
 
         // Select next clause to look at:
         while (!seen[var(trail[index--])]);
@@ -384,66 +396,6 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         pathC--;
     }while (pathC > 0 || (inBMode && isLocalA (var (p))));
     out_learnt[0] = ~p;
-
-    /* if not in B_MODE, no A_LOCAL variables are on the queue */
-    assert (inBMode || pathA == 0);
-    /* reset p */
-    p = lit_Undef;
-    /* reset confl */
-    confl = CRef_Undef;
-    /** in B_MODE, process A_LOCAL queue if needed */
-    if (inBMode && pathA > 0)
-      {
-        do
-          {
-            if (p != lit_Undef)
-              {
-                Clause& c = ca[confl];
-
-                if (c.learnt())
-                  claBumpActivity(c);
-
-                for (int j = 1; j < c.size (); j++) {
-                  Lit q = c[j];
-                  
-                  if (!seen[var(q)] && level(var(q)) > 0) {
-                    varBumpActivity (var(q));
-                    seen[var(q)] = 1;
-                    /* A_LOCAL goes onto queue */
-                    if (isLocalA (var (q))) 
-                      pathA++;
-                    else
-                      /* Shared goes into learned clause */
-                      out_learnt.push (q);
-                  }
-                }
-              }
-            
-            /* If nothing else in A-queue, break out */
-            if (pathA <= 0)
-              {
-                p = lit_Undef;
-                break;
-              }
-            while (!seen [var(trail[index])] || 
-                   !isLocalA (var(trail[index]))) index--;
-            index--;
-            p = trail [index + 1];
-            /* at this point, all variables at the current decision
-               level are already processed */
-            assert (level (var (p)) < decisionLevel ());
-            confl = reason (var (p));
-            seen [var (p)] = 0;
-            pathA--;
-            /* XXX not sure if this handles A_LOCAL at decision level 0 */
-          } while (pathA > 0 || isLocalA (var (p)));
-      }
-    /* add last element in the A-queue to the learnt clause */
-    if (p != lit_Undef) {
-      assert (!isLocalA (var(p)));
-      out_learnt.push (~p);
-    }
-    
     
     // Simplify conflict clause:
     //
@@ -508,17 +460,16 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     }
 }
 
-bool Solver::analyzeShared(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
+bool Solver::analyzeShared(CRef confl, vec<Lit>& out_learnt)
 {
-    int pathC = 0;
+    printf("AnalyzeShared\n");
+    int pathC = 1;
     Lit p     = lit_Undef;
-
-    // Needed?! I think not, but... for now.
-    vec<char> seen1(nVars(), 0);
 
     // Generate conflict clause:
     //
     int index   = trail.size() - 1;
+    out_learnt.push(ca[confl][0]); // Push the pivot, we will need to resolve on it.
     do{
         assert(confl != CRef_Undef);
         Clause& c = ca[confl];
@@ -530,9 +481,9 @@ bool Solver::analyzeShared(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
             for (int j = 1; j < c.size(); j++) { // starting from 1, the first literal is what brought us to this function (pivot).
                 Lit q = c[j];
 
-                if (!seen1[var(q)] && level(var(q)) > 0) {
+                if (!seenSrd[var(q)] && level(var(q)) > 0) {
                   // ?? varBumpActivity(var(q));
-                  seen1[var(q)] = 1;
+                  seenSrd[var(q)] = 1;
                   if (shared[var(q)] == false) // Not shared? Resolve with.
                     pathC++;
                   else
@@ -542,16 +493,17 @@ bool Solver::analyzeShared(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
         }
 
         // Select next clause to look at:
-        while (!seen1[var(trail[index--])] && index >= 0);
+        while (!seenSrd[var(trail[index--])] && index >= 0);
 
         if (index < 0) break; // Can this happen?
 
         p     = trail[index+1];
         confl = reason(var(p));
-        seen1[var(p)] = 0;
+        seenSrd[var(p)] = 0;
         pathC--;
     }while (pathC > 0 && confl != CRef_Undef); // If we encounter a decision, bailout. Fail...
 
+    for (int i=0; i < nVars(); i++) seenSrd[i]=0;
     return (pathC == 0); // Indicates if out_learnt is all shared.
 }
 
