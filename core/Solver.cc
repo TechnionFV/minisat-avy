@@ -41,7 +41,8 @@ static BoolOption    opt_rnd_init_act      (_cat, "rnd-init",    "Randomize the 
 static BoolOption    opt_luby_restart      (_cat, "luby",        "Use the Luby restart sequence", true);
 static IntOption     opt_restart_first     (_cat, "rfirst",      "The base restart interval", 100, IntRange(1, INT32_MAX));
 static DoubleOption  opt_restart_inc       (_cat, "rinc",        "Restart interval increase factor", 2, DoubleRange(1, false, HUGE_VAL, false));
-static DoubleOption  opt_garbage_frac      (_cat, "gc-frac",     "The fraction of wasted memory allowed before a garbage collection is triggered",  0.20, DoubleRange(0, false, HUGE_VAL, false));
+static DoubleOption  opt_garbage_frac      (_cat, "gc-frac",     "The fraction of wasted memory allowed before a garbage collection is triggered",  HUGE_VAL, DoubleRange(0, false, HUGE_VAL, false));
+static BoolOption    opt_validate          (_cat, "validate",    "Validate UNSAT answers", false);
 
 
 //=================================================================================================
@@ -65,6 +66,7 @@ Solver::Solver() :
   , garbage_frac     (opt_garbage_frac)
   , restart_first    (opt_restart_first)
   , restart_inc      (opt_restart_inc)
+  , validate         (opt_validate)
 
     // Parameters (the rest):
     //
@@ -103,6 +105,236 @@ Solver::Solver() :
 
 Solver::~Solver()
 {
+}
+
+struct scopped_validate
+{
+  Solver &m_s;
+  bool m_validate;
+  
+  scopped_validate (Solver &s, bool validate) : m_s (s) 
+  {
+    m_validate = m_s.validate;
+    m_s.validate = validate;
+  }
+  ~scopped_validate () { m_s.validate = m_validate; }
+};
+  
+
+bool Solver::valid ()
+{
+  if (!validate) return true;
+  assert (!ok);
+
+  // -- turn validate mode off temporarily so that the proof is not
+  // -- logged while validation is hapenning
+  scopped_validate sv(*this, false);
+  
+  if (proof.size () == 0) return true;
+
+
+  // -- mark variables that have core literals on the trail
+  core_vars.clear ();
+  core_vars.growTo (nVars (), false);
+
+  // -- final conflict clause is in the core
+  Clause &last = ca [proof.last ()];
+  last.core (1);
+  // -- mark all reasons for the final conflict as core
+  for (int i = 0; i < last.size (); i++)
+    {
+      // -- validate that the clause is really a conflict clause
+      if (value (last [i]) != l_False) return false;
+      markCore (var (last [i]));
+    }
+
+  int trail_sz = trail.size ();
+  ok = true;
+  // -- move back through the proof, shrinking the trail and
+  // -- validating the clauses
+  for (int i = proof.size () - 2; i >= 0; i--)
+    {
+      CRef cr = proof [i];
+      assert (cr != CRef_Undef);
+      Clause &c = ca [cr];
+      
+      if (verbosity >= 2) printf ("Validating lemma #%d ... ", i);
+
+      // -- resurect deleted clauses
+      if (c.mark () == 1)
+        {
+          // -- undelete
+          c.mark (0);
+          Var x = var (c[0]);
+          // -- check if this was a reason clause
+          if (c.size () > 1 && 
+              value (c[0]) == l_True &&
+              reason (x) == CRef_Undef)
+            {
+              // -- check that the clause is unit under current assignment
+              bool unit = true;
+              for (int j = 1; unit && j < c.size (); j++)
+                unit = (value(c[j]) == l_False);
+              if (unit) 
+                {
+                  // -- check that the clause is unit at the time c[0]
+                  // -- is assigned
+                  for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 1;
+                  
+                  // -- check if all assigned literals of c appear before c[0]
+                  bool dummy = false;
+                  for (int j = trail.size () - 1; !dummy && j >= 0; j--)
+                    {
+                      Var y = var (trail [j]);
+                      if (y == var (c[0])) break;
+                      dummy = (seen [y] == 1);
+                    }
+                  
+                  if (!dummy)
+                    {
+                      // -- make into a reason
+                      vardata [x].reason = cr;
+                      // -- mark as core if the variable was core
+                      if (core_vars [x]) 
+                        { 
+                          c.core (1);
+                          core_vars [x] = false;
+                        }
+                    }
+
+                  for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 0;
+                }              
+            }
+          attachClause (cr); 
+          if (verbosity >= 2) printf ("RESURECTED\n");
+          continue;
+        }
+
+      // -- detach the clause
+      if (locked (c))
+        {
+          // -- undo the bcp
+          while (trail[trail_sz - 1] != c[0]) 
+            {
+              Var x = var (trail [trail_sz - 1]);
+              assigns [x] = l_Undef;
+              insertVarOrder (x);
+              trail_sz--;
+
+              CRef r = reason (x);
+              assert (r != CRef_Undef || !core_vars[x]);
+              // -- mark literals of core clause as core
+              if (r != CRef_Undef && ca [r].core () == 1)
+                {
+                  Clause &rc = ca [r];
+                  for (int j = 1; j < rc.size (); ++j)
+                    markCore (var (rc [j]));
+                }
+            }
+          assert (c[0] == trail [trail_sz - 1]);
+          // -- unassign the variable
+          assigns [var (c[0])] = l_Undef;
+          // -- put it back in order heap in case we want to restart
+          // -- solving in the future
+          insertVarOrder (var (c[0]));
+          trail_sz--;
+        }
+      // -- unit clauses don't need to be detached from watched literals
+      if (c.size () > 1) detachClause (cr);
+      // -- mark clause deleted
+      c.mark (1);
+
+            
+      if (c.core () == 1)
+        {
+          // -- put trail in a good state
+          trail.shrink (trail.size () - trail_sz);
+          qhead = trail.size ();
+          trail_lim [0] = trail.size ();
+          if (verbosity >= 2) printf ("VALIDATING\n");
+          if (!validLemma (cr)) return false;
+        }
+      else if (verbosity >= 2) printf ("SKIPPED\n");
+
+      
+    }
+  printf ("Finished validation\n");
+  /// start validation
+  return true;
+}
+
+bool Solver::validLemma (CRef cr)
+{
+  assert (decisionLevel () == 0);
+  assert (ok);
+  
+  Clause &lemma = ca [cr];
+  assert (lemma.core () == 1);
+  assert (!locked (lemma));
+
+  // -- go to decision level 1
+  newDecisionLevel ();
+  //bool hasUndef = false;
+  for (int i = 0; i < lemma.size (); ++i)
+    {
+      //  hasUndef = hasUndef || value (lemma [i]) == l_Undef;
+      // -- using checked enqueue because some literals
+      // -- might already by on the trail
+      enqueue (~lemma [i]);
+    }
+  //  assert (hasUndef);
+  
+  // -- go to decision level 2
+  newDecisionLevel ();
+  
+  CRef confl = propagate ();
+  if (confl == CRef_Undef) 
+    { 
+      printf ("No Conflict from propagate()\n");
+      return false;
+    }
+  Clause &conflC = ca [confl];
+  for (int i = 0; i < conflC.size (); ++i)
+    {
+      Var x = var (conflC [i]);
+      // -- if the variable got value by propagation, 
+      // -- mark it to be unrolled
+      if (level (x) > 1) seen [x] = 1;
+      else if (level (x) <= 0) markCore (x);
+    }
+
+  for (int i = trail.size () - 1; i >= trail_lim[1]; i--)
+    {
+      Var x = var (trail [i]);
+      if (!seen [x]) continue;
+      
+      seen [x] = 0;
+      assert (reason (x) != CRef_Undef);
+      Clause &c = ca [reason (x)];
+      c.core (1);
+
+      assert (value (c[0]) == l_True);
+      // -- for all other literals in the reason
+      for (int j = 1; j < c.size (); ++j)
+        {
+          Var y = var (c [j]);
+          assert (value (c [j]) == l_False);
+
+          // -- if the literal is assigned at level 2, 
+          // -- mark it for processing
+          if (level (y) > 1) seen [y] = 1;
+          // -- else if the literal is assigned at level 0,
+          // -- mark its reason clause as core
+          else if (level (y) <= 0)
+            // -- mark the reason for y as core
+            markCore (y);
+        }
+    }
+  // reset
+  cancelUntil (0);
+  ok = true;
+  return true;
+
 }
 
 
@@ -209,10 +441,12 @@ void Solver::detachClause(CRef cr, bool strict) {
 
 
 void Solver::removeClause(CRef cr) {
+    // Log clause deletion
+    if (validate) proof.push (cr);
     Clause& c = ca[cr];
     detachClause(cr);
     // Don't leave pointers to free'd memory!
-    if (locked(c)) vardata[var(c[0])].reason = CRef_Undef;
+    if (locked(c) && !validate) vardata[var(c[0])].reason = CRef_Undef;
     c.mark(1); 
     ca.free(cr);
 }
@@ -234,7 +468,20 @@ void Solver::cancelUntil(int level) {
             assigns [x] = l_Undef;
             if (phase_saving > 1 || (phase_saving == 1) && c > trail_lim.last())
                 polarity[x] = sign(trail[c]);
-            insertVarOrder(x); }
+            insertVarOrder(x); 
+            
+            if (validate)
+              {
+                // -- backtracking over unit clause, removes it
+                CRef cr = reason (x);
+                if (cr != CRef_Undef && ca[cr].learnt () && ca[cr].size () == 1)
+                  {
+                    ca[cr].mark (1);
+                    proof.push (cr);
+                  }
+              }
+            
+        }
         qhead = trail_lim[level];
         trail.shrink(trail.size() - trail_lim[level]);
         trail_lim.shrink(trail_lim.size() - level);
@@ -735,19 +982,35 @@ lbool Solver::search(int nof_conflicts)
         if (confl != CRef_Undef){
             // CONFLICT
             conflicts++; conflictC++;
-            if (decisionLevel() == 0) return l_False;
-
+            if (decisionLevel() == 0) 
+              {
+                if (validate) proof.push (confl);
+                return l_False;
+              }
+            
             learnt_clause.clear();
             analyze(confl, learnt_clause, backtrack_level);
             cancelUntil(backtrack_level);
 
             if (learnt_clause.size() == 1){
-                uncheckedEnqueue(learnt_clause[0]);
+                if (validate) 
+                  {
+                    // Need to log learned unit clauses in the proof
+                    CRef cr = ca.alloc (learnt_clause, true);
+                    proof.push (cr);
+                    uncheckedEnqueue (learnt_clause [0], cr);
+                  }
+                else 
+                  uncheckedEnqueue(learnt_clause[0]);
+                
+
             }else{
                 CRef cr = ca.alloc(learnt_clause, true);
                 learnts.push(cr);
+                if (validate) proof.push(cr);
                 attachClause(cr);
                 claBumpActivity(ca[cr]);
+                assert (cr != CRef_Undef);
                 uncheckedEnqueue(learnt_clause[0], cr);
             }
 
@@ -1014,6 +1277,11 @@ void Solver::relocAll(ClauseAllocator& to)
     for (int i = 0; i < learnts.size(); i++)
         ca.reloc(learnts[i], to);
 
+    // Clausal proof:
+    //
+    for (int i = 0; i < proof.size (); i++)
+      ca.reloc (proof[i], to);
+    
     // All original:
     //
     for (int i = 0; i < clauses.size(); i++)
