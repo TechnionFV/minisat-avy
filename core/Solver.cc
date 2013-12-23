@@ -395,6 +395,11 @@ bool Solver::addClause_(vec<Lit>& ps)
             CRef cr = ca.alloc (ps, false);
             clauses.push (cr);
             uncheckedEnqueue (ps[0], cr);
+            
+            Clause &c = ca[cr];
+            if (max_a_id == -1) c.setA (1);
+            else if (toInt (var (ps[0])) <= max_a_id)
+              shared [var (ps[0])] = true;
           }
         else
           uncheckedEnqueue(ps[0]);
