@@ -546,7 +546,8 @@ Lit Solver::pickBranchLit()
 |        rest of literals. There may be others from the same level though.
 |  
 |________________________________________________________________________________________________@*/
-void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
+void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel, 
+                     bool &part, bool &purity)
 {
     int pathC = 0;
     Lit p     = lit_Undef;
@@ -1009,6 +1010,8 @@ lbool Solver::search(int nof_conflicts)
     int         backtrack_level;
     int         conflictC = 0;
     vec<Lit>    learnt_clause;
+    bool  part; // partition to which learnt clause belongs
+    bool purity; // purity of the learnt clause
     starts++;
 
     for (;;){
@@ -1023,7 +1026,7 @@ lbool Solver::search(int nof_conflicts)
               }
             
             learnt_clause.clear();
-            analyze(confl, learnt_clause, backtrack_level);
+            analyze(confl, learnt_clause, backtrack_level, part, purity);
             cancelUntil(backtrack_level);
 
             if (learnt_clause.size() == 1){
@@ -1031,6 +1034,8 @@ lbool Solver::search(int nof_conflicts)
                   {
                     // Need to log learned unit clauses in the proof
                     CRef cr = ca.alloc (learnt_clause, true);
+                    ca [cr].setA (part);
+                    ca [cr].pure (purity);
                     proof.push (cr);
                     uncheckedEnqueue (learnt_clause [0], cr);
                   }
@@ -1041,10 +1046,14 @@ lbool Solver::search(int nof_conflicts)
             }else{
                 CRef cr = ca.alloc(learnt_clause, true);
                 learnts.push(cr);
-                if (validate) proof.push(cr);
+                if (validate) 
+                  {
+                    ca [cr].setA (part);
+                    ca [cr].pure (purity);
+                    proof.push(cr);
+                  }
                 attachClause(cr);
                 claBumpActivity(ca[cr]);
-                assert (cr != CRef_Undef);
                 uncheckedEnqueue(learnt_clause[0], cr);
             }
 
