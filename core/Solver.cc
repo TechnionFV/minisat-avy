@@ -224,7 +224,7 @@ bool Solver::valid ()
               CRef r = reason (x);
               assert (r != CRef_Undef || !core_vars[x]);
               // -- mark literals of core clause as core
-              if (r != CRef_Undef && ca [r].core () == 1)
+              if (r != CRef_Undef && ca [r].core ())
                 {
                   Clause &rc = ca [r];
                   for (int j = 1; j < rc.size (); ++j)
@@ -245,7 +245,7 @@ bool Solver::valid ()
       c.mark (1);
 
             
-      if (c.core () == 1)
+      if (c.core ())
         {
           // -- put trail in a good state
           trail.shrink (trail.size () - trail_sz);
@@ -269,7 +269,7 @@ bool Solver::validLemma (CRef cr)
   assert (ok);
   
   Clause &lemma = ca [cr];
-  assert (lemma.core () == 1);
+  assert (lemma.core ());
   assert (!locked (lemma));
 
   // -- go to decision level 1

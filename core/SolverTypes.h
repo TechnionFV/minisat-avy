@@ -178,7 +178,7 @@ public:
     CRef         relocation  ()      const   { return data[0].rel; }
     void         relocate    (CRef c)        { header.reloced = 1; data[0].rel = c; }
 
-    uint32_t     core        ()      const   { return header.core; }
+    bool         core        ()      const   { return header.core; }
     void         core        (uint32_t c)    { header.core = c; }
     
     
@@ -198,7 +198,7 @@ public:
     void         setA        (uint32_t v=1)  { header.A = v; }
     bool         isA         ()              { return header.A == 1; }
 
-    uint32_t     pure        () const        { return header.pure; }
+    bool         pure        () const        { return header.pure; }
     void         pure        (uint32_t p)    { header.pure = p; }
 };
 
