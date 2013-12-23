@@ -306,29 +306,6 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     // remain in B mode while the decisions are in B
     bool inBMode = !isLocalA(last_decision_var ());
     
-    /*if (inBMode)
-      {
-        // Question:
-        for (int i = trail_lim.size () - 1; i >= 1; i-- )
-          if (!isLocalA (var (trail [trail_lim [i]])) == false) {
-              printf("Last: %d, but %d is a problem, place in trail %d\n", last_decision_var (), var (trail [trail_lim [i]]), trail_lim [i]);
-              assert(reason(var (trail [trail_lim [i]])) != CRef_Undef && "LocalA in trail");
-          }
-      }
-    else
-      {
-        printf("I'm in A mode. Trail size: %d, Level: %d\n", trail.size(), trail_lim.size());
-        for (int var_ = max_a_id+1; var_ < nVars(); var_++) {
-            if (value(var_) == l_Undef) {
-                int inHeap = (order_heap.inHeap(var_)) ? 1 : 0;
-                int Lt = (order_heap.Lt(last_decision_var(), var_)) ? 1 : 0;
-                int MyLt = isLocalA(var_) && !isLocalA(last_decision_var());
-                printf("Var %d is undef and InHeap=%d, Lt=%d, MyLt=%d\n", var_, inHeap, Lt, MyLt);
-                assert(false && "In A-mode but B undef");
-            }
-        }
-      }*/
-
     /**
        1         2        3
        . . . . . . . . . . . . . . . . . .     trail
@@ -341,16 +318,6 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
     out_learnt.push();      // (leave room for the asserting literal)
     int index   = trail.size() - 1;
     do{
-        if(p != lit_Undef && level(var(p)) == 0) {
-            printf("Var: %d, index=%d, size=%d\n", var(p), index, trail.size() - 1);
-        }
-        if (confl == CRef_Undef) {
-            printf("size=%d\n", trail.size() - 1);
-            int i = level(var(p));
-            int vShared = shared[var(p)] == true ? 1 : 0;
-            printf("Var: %d, index=%d, trail_lim=%d, level=%d\n", var(p), index+1, trail_lim[i-1], i);
-            printf("Seen: %d, DLevel: %d, Shared: %d\n", seen[var(p)], decisionLevel(), vShared);
-        }
         assert(confl != CRef_Undef); // (otherwise should be UIP)
         Clause& c = ca[confl];
 
@@ -373,9 +340,6 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
             }
         }
         
-        //for (int x = 0; x < nVars(); x++)
-        //    assert(!seen[x] == 1 || level(x) > 0);
-
         // Select next clause to look at:
         while (!seen[var(trail[index--])]);
         p     = trail[index+1];
@@ -500,12 +464,6 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel)
 
     for (int j = 0; j < analyze_toclear.size(); j++) seen[var(analyze_toclear[j])] = 0;    // ('seen[]' is now cleared)
 
-    for (int x = 0; x < nVars(); x++)
-        assert(seen[x] == 0);
-
-    if (!inBMode) {
-        printf("Backtrack to: %d\n", out_btlevel);
-    }
 }
 
 
