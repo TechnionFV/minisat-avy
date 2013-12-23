@@ -193,7 +193,7 @@ public:
     Lit          subsumes    (const Clause& other) const;
     void         strengthen  (Lit p);
 
-    void         setA        ()              { header.A = 1; }
+    void         setA        (uint32_t v=1)  { header.A = v; }
     bool         isA         ()              { return header.A == 1; }
 };
 
