@@ -653,15 +653,14 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
               }
             while (!seen [var(trail[index])] || 
                    !isLocalA (var(trail[index]))) index--;
-            index--;
-            p = trail [index + 1];
+            // index points to the last unexplored trail element
+            p = trail [index--];
             /* at this point, all variables at the current decision
                level are already processed */
             assert (level (var (p)) < decisionLevel ());
             confl = reason (var (p));
             seen [var (p)] = 0;
             pathA--;
-            /* XXX not sure if this handles A_LOCAL at decision level 0 */
           } while (pathA > 0 || isLocalA (var (p)));
       }
     /* add last element in the A-queue to the learnt clause */
