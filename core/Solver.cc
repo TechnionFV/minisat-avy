@@ -567,13 +567,19 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     
     // remain in B mode while the decisions are in B
     bool inBMode = !isLocalA(last_decision_var ());
-    
+
+    // part==true, i.e., A-clause, only if not in B-mode
+    part = !inBMode;
+    // -- initialy pure
+    purity = true;
     /**
        1         2        3
        . . . . . . . . . . . . . . . . . .     trail
            !       ! !         !   !   !       seen
            T         H
      */
+
+    
 
     // Generate conflict clause:
     //
@@ -583,22 +589,31 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
         assert(confl != CRef_Undef); // (otherwise should be UIP)
         Clause& c = ca[confl];
 
+        // -- pure if all clauses are same as partition mode
+        purity = purity && c.pure () && (c.isA () == part);
+
         if (c.learnt())
             claBumpActivity(c);
 
         for (int j = (p == lit_Undef) ? 0 : 1; j < c.size(); j++){
             Lit q = c[j];
 
-            if (!seen[var(q)] && level(var(q)) > 0){
-              varBumpActivity(var(q));
-              seen[var(q)] = 1;
-              if (level(var(q)) >= decisionLevel())
-                pathC++;
-              /*  if in B_MODE, put A-locals into a special queue */
-              else if (inBMode && isLocalA (var (q)))
-                pathA++;
+            if (!seen[var(q)]){
+              if (level(var(q)) > 0)
+                {
+                  varBumpActivity(var(q));
+                  seen[var(q)] = 1;
+                  if (level(var(q)) >= decisionLevel())
+                    pathC++;
+                  /*  if in B_MODE, put A-locals into a special queue */
+                  else if (inBMode && isLocalA (var (q)))
+                    pathA++;
+                  else
+                    out_learnt.push(q);
+                }
               else
-                out_learnt.push(q);
+                // -- 0-level units contribute to purity 
+                purity = pure_vars [var (q)] && (a_vars [var(q)] == part);
             }
         }
         
@@ -620,6 +635,8 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     /** in B_MODE, process A_LOCAL queue if needed */
     if (inBMode && pathA > 0)
       {
+        // -- in B mode and have to resolve A-local literals. Cannot be pure.
+        purity = false;
         do
           {
             if (p != lit_Undef)
