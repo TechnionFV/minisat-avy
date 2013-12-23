@@ -814,7 +814,7 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
         a_vars [var (p)] = isA;
 
         // -- compute purity
-        bool purity = true;
+        bool purity = c.pure ();
         for (int i = 1; purity && i < c.size (); ++i)
           {
             Var x = var (c[i]);
