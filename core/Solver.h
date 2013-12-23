@@ -207,6 +207,8 @@ protected:
     vec<CRef>           learnts;          // List of learnt clauses.
     vec<CRef>           proof;            // Clausal proof.
     vec<bool>           core_vars;
+    vec<bool>           pure_vars;
+    vec<bool>           a_vars;
     double              cla_inc;          // Amount to bump next clause with.
     vec<double>         activity;         // A heuristic measurement of the activity of a variable.
     double              var_inc;          // Amount to bump next variable with.

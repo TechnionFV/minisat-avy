@@ -359,6 +359,8 @@ Var Solver::newVar(bool sign, bool dvar)
     decision .push();
     trail    .capacity(v+1);
     shared   .push(false);
+    pure_vars.push (true);
+    a_vars.push (false);
     setDecisionVar(v, dvar);
 
     if (v == 200) markCurrentAsA();
@@ -802,6 +804,26 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
     assigns[var(p)] = lbool(!sign(p));
     vardata[var(p)] = mkVarData(from, decisionLevel());
     trail.push_(p);
+    
+    // for decision level 0, update pure_vars and a_vars arrays
+    if (decisionLevel () == 0)
+      {
+        assert (from != CRef_Undef);
+        Clause &c = ca[from];
+        bool isA = c.isA ();
+        a_vars [var (p)] = isA;
+
+        // -- compute purity
+        bool purity = true;
+        for (int i = 1; purity && i < c.size (); ++i)
+          {
+            Var x = var (c[i]);
+            assert (reason (x) != CRef_Undef);
+            purity = pure_vars [x] && (a_vars [x] == isA);
+          }
+        pure_vars [var (p)] = purity;
+      }
+    
 }
 
 
