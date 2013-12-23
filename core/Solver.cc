@@ -205,7 +205,13 @@ bool Solver::valid ()
                   for (int j = 1; j < c.size (); j++) seen [var (c[j])] = 0;
                 }              
             }
-          attachClause (cr); 
+          // -- if non-unit clause, attach it
+          if (c.size () > 1) attachClause (cr);
+          else // -- if unit clause, enqueue it
+            { 
+              bool res = enqueue (c[0], cr);
+              assert (res);
+            }
           if (verbosity >= 2) printf ("RESURECTED\n");
           continue;
         }
@@ -457,7 +463,8 @@ void Solver::removeClause(CRef cr) {
     // Log clause deletion
     if (validate) proof.push (cr);
     Clause& c = ca[cr];
-    detachClause(cr);
+    // -- do not detach units
+    if (c.size () > 1) detachClause(cr);
     // Don't leave pointers to free'd memory!
     if (locked(c) && !validate) vardata[var(c[0])].reason = CRef_Undef;
     c.mark(1); 
@@ -956,7 +963,8 @@ void Solver::removeSatisfied(vec<CRef>& cs)
     int i, j;
     for (i = j = 0; i < cs.size(); i++){
         Clause& c = ca[cs[i]];
-        if (satisfied(c))
+        // -- do not remove units
+        if (c.size () > 1 && satisfied(c))
             removeClause(cs[i]);
         else
             cs[j++] = cs[i];
