@@ -127,7 +127,7 @@ class Clause {
         unsigned has_extra : 1;
         unsigned reloced   : 1;
         unsigned core      : 1;
-        unsigned A         : 1;
+        unsigned part      : 1;
         unsigned pure      : 1;
         unsigned size      : 24; }                        header;
     union { Lit lit; float act; uint32_t abs; CRef rel; } data[0];
@@ -142,7 +142,7 @@ class Clause {
         header.has_extra = use_extra;
         header.reloced   = 0;
         header.core      = 0;
-        header.A         = 0;
+        header.part      = 0;
         header.pure      = 1;
         header.size      = ps.size();
 
@@ -195,8 +195,8 @@ public:
     Lit          subsumes    (const Clause& other) const;
     void         strengthen  (Lit p);
 
-    void         setA        (uint32_t v=1)  { header.A = v; }
-    bool         isA         ()              { return header.A == 1; }
+    void         part        (uint32_t v)    { header.part = v; }
+    uint32_t     part        ()              { return header.part; }
 
     bool         pure        () const        { return header.pure; }
     void         pure        (uint32_t p)    { header.pure = p; }
@@ -261,7 +261,7 @@ class ClauseAllocator : public RegionAllocator<uint32_t>
         // (This could be cleaned-up. Generalize Clause-constructor to be applicable here instead?)
         to[cr].mark(c.mark());
         to[cr].core(c.core());
-        to[cr].setA (c.isA ());
+        to[cr].part (c.part ());
         to[cr].pure (c.pure ());
         if (to[cr].learnt())         to[cr].activity() = c.activity();
         else if (to[cr].has_extra()) to[cr].calcAbstraction();

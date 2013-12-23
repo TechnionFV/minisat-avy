@@ -360,7 +360,7 @@ Var Solver::newVar(bool sign, bool dvar)
     trail    .capacity(v+1);
     shared   .push(false);
     pure_vars.push (true);
-    a_vars.push (false);
+    part_vars.push (0);
     setDecisionVar(v, dvar);
 
     if (v == 200) markCurrentAsA();
@@ -399,8 +399,8 @@ bool Solver::addClause_(vec<Lit>& ps)
             uncheckedEnqueue (ps[0], cr);
             
             Clause &c = ca[cr];
-            if (max_a_id == -1) c.setA (1);
-            else if (toInt (var (ps[0])) <= max_a_id)
+            c.part (max_a_id == -1 ? 0 : 1);
+            if (c.part () > 0 && toInt (var (ps[0])) <= max_a_id)
               shared [var (ps[0])] = true;
           }
         else
@@ -413,9 +413,8 @@ bool Solver::addClause_(vec<Lit>& ps)
 
         // Clause is added, take care of the A,B stuff.
         Clause& c = ca[cr];
-        if (max_a_id == -1)
-            c.setA();
-        else {
+        c.part (max_a_id == -1 ? 0 : 1);
+        if (c.part () > 0) {
             for (i = 0; i < ps.size(); i++) {
                 Var v = var(ps[i]);
                 if (toInt(v) <= max_a_id)
@@ -547,7 +546,7 @@ Lit Solver::pickBranchLit()
 |  
 |________________________________________________________________________________________________@*/
 void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel, 
-                     bool &part, bool &purity)
+                     uint32_t &part, bool &purity)
 {
     int pathC = 0;
     Lit p     = lit_Undef;
@@ -568,8 +567,8 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     // remain in B mode while the decisions are in B
     bool inBMode = !isLocalA(last_decision_var ());
 
-    // part==true, i.e., A-clause, only if not in B-mode
-    part = !inBMode;
+    // part==0, i.e., A-clause, only if not in B-mode
+    part = inBMode ? 1 : 0;
     // -- initialy pure
     purity = true;
     /**
@@ -589,8 +588,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
         assert(confl != CRef_Undef); // (otherwise should be UIP)
         Clause& c = ca[confl];
 
-        // -- pure if all clauses are same as partition mode
-        purity = purity && c.pure () && (c.isA () == part);
+        // -- pure if all clauses used in resolution are from the
+        // -- expected partiotion
+        purity = purity && c.pure () && (c.part () == part);
 
         if (c.learnt())
             claBumpActivity(c);
@@ -613,7 +613,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
                 }
               else
                 // -- 0-level units contribute to purity 
-                purity = pure_vars [var (q)] && (a_vars [var(q)] == part);
+                purity = pure_vars [var (q)] && (part_vars [var(q)] == part);
             }
         }
         
@@ -827,8 +827,8 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
       {
         assert (from != CRef_Undef);
         Clause &c = ca[from];
-        bool isA = c.isA ();
-        a_vars [var (p)] = isA;
+        uint32_t part = c.part ();
+        part_vars [var (p)] = part;
 
         // -- compute purity
         bool purity = c.pure ();
@@ -836,7 +836,7 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
           {
             Var x = var (c[i]);
             assert (reason (x) != CRef_Undef);
-            purity = pure_vars [x] && (a_vars [x] == isA);
+            purity = pure_vars [x] && (part_vars [x] == part);
           }
         pure_vars [var (p)] = purity;
       }
@@ -1026,7 +1026,7 @@ lbool Solver::search(int nof_conflicts)
     int         backtrack_level;
     int         conflictC = 0;
     vec<Lit>    learnt_clause;
-    bool  part; // partition to which learnt clause belongs
+    uint32_t  part; // partition to which learnt clause belongs
     bool purity; // purity of the learnt clause
     starts++;
 
@@ -1050,7 +1050,7 @@ lbool Solver::search(int nof_conflicts)
                   {
                     // Need to log learned unit clauses in the proof
                     CRef cr = ca.alloc (learnt_clause, true);
-                    ca [cr].setA (part);
+                    ca [cr].part (part);
                     ca [cr].pure (purity);
                     proof.push (cr);
                     uncheckedEnqueue (learnt_clause [0], cr);
@@ -1064,7 +1064,7 @@ lbool Solver::search(int nof_conflicts)
                 learnts.push(cr);
                 if (validate) 
                   {
-                    ca [cr].setA (part);
+                    ca [cr].part (part);
                     ca [cr].pure (purity);
                     proof.push(cr);
                   }
