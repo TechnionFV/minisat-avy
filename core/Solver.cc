@@ -154,11 +154,12 @@ bool Solver::valid ()
   // -- validating the clauses
   for (int i = proof.size () - 2; i >= 0; i--)
     {
+      if (verbosity >= 2) fflush (stdout);
       CRef cr = proof [i];
       assert (cr != CRef_Undef);
       Clause &c = ca [cr];
       
-      if (verbosity >= 2) printf ("Validating lemma #%d ... ", i);
+      //if (verbosity >= 2) printf ("Validating lemma #%d ... ", i);
 
       // -- resurect deleted clauses
       if (c.mark () == 1)
@@ -213,7 +214,7 @@ bool Solver::valid ()
               bool res = enqueue (c[0], cr);
               assert (res);
             }
-          if (verbosity >= 2) printf ("RESURECTED\n");
+          if (verbosity >= 2) printf ("^");
           continue;
         }
 
@@ -258,13 +259,14 @@ bool Solver::valid ()
           trail.shrink (trail.size () - trail_sz);
           qhead = trail.size ();
           trail_lim [0] = trail.size ();
-          if (verbosity >= 2) printf ("VALIDATING\n");
+          if (verbosity >= 2) printf ("V");
           if (!validLemma (cr)) return false;
         }
-      else if (verbosity >= 2) printf ("SKIPPED\n");
+      else if (verbosity >= 2) printf ("-");
 
       
     }
+  if (verbosity >= 2) printf ("\n");
   printf ("Finished validation\n");
   /// start validation
   return true;
