@@ -394,7 +394,7 @@ bool Solver::addClause_(vec<Lit>& ps)
         return ok = false;
     else if (ps.size() == 1){
         if (max_a_id != -1) {
-            Var v = var(ps[i]);
+            Var v = var(ps[0]);
             if (toInt(v) <= max_a_id)
                 shared[v] = true;
         }
