@@ -253,8 +253,9 @@ bool Solver::valid ()
       c.mark (1);
 
             
-      if (c.core ())
+      if (c.core () == 1)
         {
+          assert (value (c[0]) == l_Undef);
           // -- put trail in a good state
           trail.shrink (trail.size () - trail_sz);
           qhead = trail.size ();
@@ -344,6 +345,91 @@ bool Solver::validLemma (CRef cr)
   ok = true;
   return true;
 
+}
+/// replays the final proof from the leaves to the empty clause
+/// precondition: Solver::validate() has been ran
+CRef Solver::replay ()
+{
+  if (verbosity >= 2) printf ("REPLAYING: ");
+  CRef confl = propagate ();
+  // -- assume that initial clause database is consistent
+  assert (confl == CRef_Undef);
+  
+  if (!validate) return true;
+
+  // -- turn validate mode off temporarily so that the proof is not
+  // -- logged while validation is hapenning
+  scopped_validate sv(*this, false);
+
+  if (proof.size () == 0) return CRef_Undef;
+
+  for (int i = 0; i < proof.size (); ++i)
+    {
+      if (verbosity >= 2) fflush (stdout);
+      
+      CRef cr = proof [i];
+      assert (cr != CRef_Undef);
+      Clause &c = ca [cr];
+      
+      // -- skip non-core clauses
+      if (c.core () == 0) 
+        {
+          if (verbosity >= 2) printf ("-");
+          continue;
+        }
+      
+      // -- skip clauses that are not deteled (they do not need to be resurected)
+      if (c.mark () == 0) 
+        {
+          if (verbosity >= 2) printf (".");
+          continue;
+        }
+      
+      if (verbosity >= 2) printf ("v");
+      
+      if (value (c[0]) != l_Undef) {
+        printf ("sz %d, c0 %d, c1 %d\n", c.size (), var(c[0]), var (c[1]));
+      }
+      
+      
+      // -- at least one literal must be undefined
+      assert (value (c[0]) == l_Undef);
+
+      newDecisionLevel (); // decision level 1
+      for (int j = 0; j < c.size (); ++j) enqueue (~c[j]);
+      newDecisionLevel (); // decision level 2
+      CRef p = propagate ();
+      assert (p != CRef_Undef);
+      // -- XXX Here can run analyze() to rebuild the resolution
+      // -- proof, extract interpolants, etc.
+      // -- trail at decision level 0 is implied by the database
+      // -- trail at decision level 1 are the decision forced by the clause
+      // -- trail at decision level 2 is derived from level 1
+
+      // undo
+      cancelUntil (0);
+      
+      // -- undelete the clause and attach it to the database
+      c.mark (0);
+      // -- if unit clause, add to trail and propagate
+      if (c.size () <= 1 || value (c[1]) == l_False) 
+        {
+          uncheckedEnqueue (c[0], cr);
+          confl = propagate ();
+          // -- if got a conflict at level 0, bail out
+          if (confl != CRef_Undef) break;
+
+        }
+      else attachClause (cr);
+    }
+
+  if (verbosity >= 2)
+    {
+      printf ("\n");
+      fflush (stdout);
+    }
+  
+  return confl;
 }
 
 

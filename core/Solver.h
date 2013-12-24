@@ -65,6 +65,8 @@ public:
     bool    okay         () const;                  // FALSE means solver is in a conflicting state
     bool    valid        ();                           // FALSE means failed validation
     bool    validLemma   (CRef cr);
+    CRef    replay ();
+    
 
     bool    markCore (Var x) 
     {
