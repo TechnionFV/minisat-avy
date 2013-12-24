@@ -171,6 +171,7 @@ bool Solver::valid ()
               value (c[0]) == l_True &&
               reason (x) == CRef_Undef)
             {
+              assert (0);
               // -- check that the clause is unit under current assignment
               bool unit = true;
               for (int j = 1; unit && j < c.size (); j++)
