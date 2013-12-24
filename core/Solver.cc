@@ -830,8 +830,8 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
     vardata[var(p)] = mkVarData(from, decisionLevel());
     trail.push_(p);
     
-    // for decision level 0, update pure_vars and a_vars arrays
-    if (decisionLevel () == 0)
+    // for decision level 0, update pure_vars and part_vars arrays
+    if (validate && decisionLevel () == 0)
       {
         assert (from != CRef_Undef);
         Clause &c = ca[from];
