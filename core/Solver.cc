@@ -388,7 +388,6 @@ CRef Solver::replay ()
       if (c.mark () == 0) 
         {
           if (verbosity >= 2) printf (".");
-          printf ("learnt: %s\n", c.learnt () ? "yes" : "no");
           if (!locked (c))
             {
               assert (c.size () > 1);
