@@ -375,6 +375,12 @@ CRef Solver::replay ()
       if (c.core () == 0) 
         {
           if (verbosity >= 2) printf ("-");
+          if (c.mark () == 0 && !locked (c))
+            {
+              assert (c.size () > 1);
+              detachClause (cr);
+              c.mark (1);
+            }
           continue;
         }
       
@@ -383,6 +389,12 @@ CRef Solver::replay ()
         {
           if (verbosity >= 2) printf (".");
           printf ("learnt: %s\n", c.learnt () ? "yes" : "no");
+          if (!locked (c))
+            {
+              assert (c.size () > 1);
+              detachClause (cr);
+              c.mark (1);
+            }
           continue;
         }
       
