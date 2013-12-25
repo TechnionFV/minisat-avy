@@ -382,15 +382,11 @@ CRef Solver::replay ()
       if (c.mark () == 0) 
         {
           if (verbosity >= 2) printf (".");
+          printf ("learnt: %s\n", c.learnt () ? "yes" : "no");
           continue;
         }
       
       if (verbosity >= 2) printf ("v");
-      
-      if (value (c[0]) != l_Undef) {
-        printf ("sz %d, c0 %d, c1 %d\n", c.size (), var(c[0]), var (c[1]));
-      }
-      
       
       // -- at least one literal must be undefined
       assert (value (c[0]) == l_Undef);
@@ -552,6 +548,7 @@ void Solver::removeClause(CRef cr) {
     // Log clause deletion
     if (validate) proof.push (cr);
     Clause& c = ca[cr];
+    assert (c.size () > 1);
     // -- do not detach units
     if (c.size () > 1) detachClause(cr);
     // Don't leave pointers to free'd memory!
@@ -585,6 +582,7 @@ void Solver::cancelUntil(int level) {
                 CRef cr = reason (x);
                 if (cr != CRef_Undef && ca[cr].learnt () && ca[cr].size () == 1)
                   {
+                    assert (0);
                     ca[cr].mark (1);
                     proof.push (cr);
                   }
