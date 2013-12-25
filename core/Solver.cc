@@ -304,6 +304,7 @@ bool Solver::validLemma (CRef cr)
       return false;
     }
   Clause &conflC = ca [confl];
+  conflC.core (1);
   for (int i = 0; i < conflC.size (); ++i)
     {
       Var x = var (conflC [i]);
@@ -435,7 +436,8 @@ CRef Solver::replay ()
       printf ("\n");
       fflush (stdout);
     }
-  
+ 
+  if (confl != CRef_Undef) printf ("Replay was successful\n");
   return confl;
 }
 
