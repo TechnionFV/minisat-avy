@@ -477,6 +477,7 @@ Var Solver::newVar(bool sign, bool dvar)
     shared   .push(false);
     pure_vars.push (true);
     part_vars.push (0);
+    shared_reason.push (CRef_Undef);
     setDecisionVar(v, dvar);
 
     if (v == 200) markCurrentAsA();
@@ -600,7 +601,8 @@ void Solver::cancelUntil(int level) {
             if (phase_saving > 1 || (phase_saving == 1) && c > trail_lim.last())
                 polarity[x] = sign(trail[c]);
             insertVarOrder(x); 
-            
+            shared_reason [x] = CRef_Undef;
+
             if (validate)
               {
                 // -- backtracking over unit clause, removes it
@@ -1451,6 +1453,14 @@ void Solver::relocAll(ClauseAllocator& to)
             ca.reloc(vardata[v].reason, to);
     }
 
+    // All shared reasons:
+    for (int i = 0; i < trail.size (); i++)
+      {
+        Var v = var (trail [i]);
+        if (shared_reason[v] != CRef_Undef)
+          ca.reloc (shared_reason[v], to);
+      }
+    
     // All learnt:
     //
     for (int i = 0; i < learnts.size(); i++)
