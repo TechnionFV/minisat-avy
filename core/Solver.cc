@@ -463,6 +463,7 @@ CRef Solver::sharedReason (Var x)
   
   newReason.push (r [0]);
   
+  vec<bool> localSeen;
   bool alreadyShared = true;
   for (int i = 1; i < r.size (); i++)
     {
@@ -482,10 +483,15 @@ CRef Solver::sharedReason (Var x)
       // -- failed to find a shared reason, abort
       if (ySharedReason == CRef_Undef) return CRef_Undef;
 
+      if (localSeen.size () < nVars ()) localSeen.growTo (nVars (), false);
       // -- resolve the sharedReason to eliminate non-shared literal
       Clause &c = ca [ySharedReason];
       for (int j = 1; j < c.size (); j++)
-        newReason.push (c [j]);
+        if (!localSeen [var (c[j])])
+          {
+            newReason.push (c [j]);
+            localSeen [var (c[j])] = true;
+          }
     }
   
   
