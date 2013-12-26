@@ -457,14 +457,17 @@ CRef Solver::sharedReason (Var x)
 {
   assert (reason (x) != CRef_Undef);
   if (shared_reason [x] != CRef_Undef) return shared_reason[x];
-  
-  vec<Lit> newReason;
+
   Clause &r = ca[reason (x)];
   bool purity = r.pure ();
-  
-  newReason.push (r [0]);
-  
+
+  // -- sharedReason is recursive. It requires local copies of the
+  // -- learnt clause and seen arrays.
+  vec<Lit> newReason;
   vec<bool> localSeen;
+  newReason.capacity (r.size ());
+  newReason.push (r [0]);
+
   bool alreadyShared = true;
   for (int i = 1; i < r.size (); i++)
     {
@@ -484,6 +487,7 @@ CRef Solver::sharedReason (Var x)
       // -- failed to find a shared reason, abort
       if (ySharedReason == CRef_Undef) return CRef_Undef;
 
+      // -- allocate localSeen only when necessary
       if (localSeen.size () < nVars ()) localSeen.growTo (nVars (), false);
       // -- resolve the sharedReason to eliminate non-shared literal
       Clause &c = ca [ySharedReason];
