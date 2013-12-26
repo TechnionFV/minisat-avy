@@ -460,6 +460,7 @@ CRef Solver::sharedReason (Var x)
   
   vec<Lit> newReason;
   Clause &r = ca[reason (x)];
+  bool purity = r.pure ();
   
   newReason.push (r [0]);
   
@@ -486,10 +487,12 @@ CRef Solver::sharedReason (Var x)
       if (localSeen.size () < nVars ()) localSeen.growTo (nVars (), false);
       // -- resolve the sharedReason to eliminate non-shared literal
       Clause &c = ca [ySharedReason];
+      // -- pure if the clause resolved with is pure and in the same partition
+      purity = purity && c.pure () && c.part () == r.part ();
       for (int j = 1; j < c.size (); j++)
         if (!localSeen [var (c[j])])
           {
-            newReason.push (c [j]);
+            newReason.push (c[j]);
             localSeen [var (c[j])] = true;
           }
     }
@@ -503,7 +506,8 @@ CRef Solver::sharedReason (Var x)
       if (newReason.size () > 1) attachClause (shared_reason[x]);
       ca [ shared_reason [x] ].part (r.part ());
       ca [ shared_reason [x] ].core (r.core ());
-      ca [ shared_reason [x] ].pure (1);
+      // assert (purity); // expect pure clauses here
+      ca [ shared_reason [x] ].pure (purity);
     }
 
   return shared_reason [x];
