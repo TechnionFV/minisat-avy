@@ -66,7 +66,7 @@ public:
     bool    valid        ();                           // FALSE means failed validation
     bool    validLemma   (CRef cr);
     CRef    replay ();
-    
+    CRef    sharedReason (Var x);
 
     bool    markCore (Var x) 
     {

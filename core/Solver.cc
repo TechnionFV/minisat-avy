@@ -453,6 +453,56 @@ CRef Solver::replay ()
   return confl;
 }
 
+CRef Solver::sharedReason (Var x)
+{
+  assert (reason (x) != CRef_Undef);
+  if (shared_reason [x] != CRef_Undef) return shared_reason[x];
+  
+  vec<Lit> newReason;
+  Clause &r = ca[reason (x)];
+  
+  newReason.push (r [0]);
+  
+  bool alreadyShared = true;
+  for (int i = 1; i < r.size (); i++)
+    {
+      Var y = var (r [i]);
+      // -- if y is shared, put it into the reason
+      if (shared[y]) 
+        {
+          newReason.push (r [i]);
+          continue;
+        }
+
+      // -- found non-shared literal, will create new clause
+      alreadyShared = false;
+      
+      // -- find a shared reason for non-shared literal
+      CRef ySharedReason = sharedReason (y);
+      // -- failed to find a shared reason, abort
+      if (ySharedReason == CRef_Undef) return CRef_Undef;
+
+      // -- resolve the sharedReason to eliminate non-shared literal
+      Clause &c = ca [ySharedReason];
+      for (int j = 1; j < c.size (); j++)
+        newReason.push (c [j]);
+    }
+  
+  
+  if (alreadyShared) // reason(x) is already shared, nothing to do
+    shared_reason[x] = reason (x);
+  else // create new clause for shared reason and attach to db
+    {
+      shared_reason [x] = ca.alloc (newReason, true);
+      if (newReason.size () > 1) attachClause (shared_reason[x]);
+      ca [ shared_reason [x] ].part (r.part ());
+      ca [ shared_reason [x] ].core (r.core ());
+      ca [ shared_reason [x] ].pure (1);
+    }
+
+  return shared_reason [x];
+}
+
 
 //=================================================================================================
 // Minor methods:
