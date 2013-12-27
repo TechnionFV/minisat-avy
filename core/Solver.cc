@@ -468,7 +468,7 @@ CRef Solver::sharedReason (Var x)
   newReason.capacity (r.size ());
   newReason.push (r [0]);
 
-  bool alreadyShared = true;
+  bool dirty = false;
   for (int i = 1; i < r.size (); i++)
     {
       Var y = var (r [i]);
@@ -480,7 +480,7 @@ CRef Solver::sharedReason (Var x)
         }
 
       // -- found non-shared literal, will create new clause
-      alreadyShared = false;
+      dirty = true;
       
       // -- find a shared reason for non-shared literal
       CRef ySharedReason = sharedReason (y);
@@ -502,7 +502,7 @@ CRef Solver::sharedReason (Var x)
     }
   
   
-  if (alreadyShared) // reason(x) is already shared, nothing to do
+  if (!dirty) // reason(x) is already shared, nothing to do
     shared_reason[x] = reason (x);
   else // create new clause for shared reason and attach to db
     {
