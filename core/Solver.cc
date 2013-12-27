@@ -268,6 +268,18 @@ bool Solver::valid ()
       
     }
   if (verbosity >= 2) printf ("\n");
+
+  // find core clauses in the rest of the trail
+  for (int i = trail.size () - 1; i <= 0; --i)
+    {
+      assert (reason (var (trail [i])) != CRef_Undef);
+      Clause &c = ca [reason (var (trail [i]))];
+      // -- if c is core, mark all clauses it depends as core
+      if (c.core () == 1)
+        for (int j = 1; j < c.size (); ++j)
+          markCore (var (c[j]));
+    }
+
   printf ("Finished validation\n");
   /// start validation
   return true;
