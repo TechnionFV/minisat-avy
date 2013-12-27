@@ -413,6 +413,49 @@ CRef Solver::replay ()
       // -- trail at decision level 0 is implied by the database
       // -- trail at decision level 1 are the decision forced by the clause
       // -- trail at decision level 2 is derived from level 1
+      {
+          vec<Var>  pivots;
+          vec<CRef> clauses;
+
+          // The clause with which we resolve.
+          CRef proofClause = cr;
+          const Clause& conflC = ca[p];
+          // Mark all as seen?
+          for (int i = 0; i < conflC.size (); ++i)
+          {
+            Var x = var (conflC [i]);
+            seen[x] = 1;
+          }
+
+          // Now walk up the trail.
+          for (int i = trail.size () - 1; i >= 0; i--)
+          {
+            Var x = var (trail [i]);
+            if (!seen [x]) continue;
+
+            seen [x] = 0;
+
+            // --The pivot variable is x.
+
+            assert (reason (x) != CRef_Undef);
+            Clause &r = ca [reason (x)];
+
+            assert (value (r[0]) == l_True);
+            // -- for all other literals in the reason
+            for (int j = 1; j < r.size (); ++j)
+                seen [var (r [j])] = 1;
+
+            // Now need to "store" the proof.
+            if (x) // if x is A local
+            {
+                printf("OR(p(r=%d),p(c=%d))", reason(x), proofClause);
+            }
+            else
+            {
+                printf("AND(p(r=%d),p(c=%d))", reason(x), proofClause);
+            }
+          }
+      }
 
       // undo
       cancelUntil (0);
@@ -441,6 +484,36 @@ CRef Solver::replay ()
   return confl;
 }
 
+void Solver::recordLevel0()
+{
+    Map<Var, int> varToIdx;
+    vec<int> interpolants; // -- an interpolant  per place in the trail
+    // -- Walk the trail forward
+    for (int i = 0; i < trail_lim[1]; i++)
+    {
+        Var x = var(trail[i]);
+        varToIdx.insert(x,i);
+        if (reason(x) == CRef_Undef || ca[reason(x)].size() == 1)
+        {
+            // Labeling function according to shared symbols.
+            printf("p(%d) = g(%d)\n", i, i);
+            interpolants.push(i);
+            continue;
+        }
+
+        // x is the pivot.
+
+        if (x) // x is local to A
+        {
+            printf("OR(p(%d),p(%d), %d)\n", interpolants[i], interpolants[varToIdx[x]], x);
+        }
+        else
+        {
+            printf("AND(p(%d),p(%d), %d)\n", interpolants[i], interpolants[varToIdx[x]], x);
+        }
+        interpolants.push(i);
+    }
+}
 
 //=================================================================================================
 // Minor methods:

@@ -67,6 +67,8 @@ public:
     bool    validLemma   (CRef cr);
     CRef    replay ();
     
+    void    recordLevel0();
+
 
     bool    markCore (Var x) 
     {
