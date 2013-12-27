@@ -486,11 +486,15 @@ CRef Solver::sharedReason (Var x)
               continue;
             }
         }
+      else if (shared [y] && part_vars [y] != r.part ())
+        {
+          newReason.push (r[i]);
+          continue;
+        }
+      
 
       // -- will create new clause, something has changed
       dirty = true;
-      
-      // y is either pure and local, or impure
       
       // -- find a shared reason for non-shared literal
       CRef ySharedReason = sharedReason (y);
