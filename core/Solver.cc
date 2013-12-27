@@ -372,7 +372,8 @@ CRef Solver::replay ()
 
   // -- turn validate mode off temporarily so that the proof is not
   // -- logged while validation is hapenning
-  scopped_validate sv(*this, false);
+  // -- we need purity marks in uncheckedEnqueue
+  // scopped_validate sv(*this, false);
 
   if (proof.size () == 0) return CRef_Undef;
 
@@ -472,15 +473,24 @@ CRef Solver::sharedReason (Var x)
   for (int i = 1; i < r.size (); i++)
     {
       Var y = var (r [i]);
-      // -- if y is shared, put it into the reason
-      if (shared[y]) 
+      if (pure_vars [y])
         {
-          newReason.push (r [i]);
-          continue;
+          if (part_vars [y] == r.part ()) // partition-local resolution
+            {
+              dirty = true;
+              continue;
+            }
+          else if (shared [y]) // y is pure and shared, keep it
+            {
+              newReason.push (r[i]);
+              continue;
+            }
         }
 
-      // -- found non-shared literal, will create new clause
+      // -- will create new clause, something has changed
       dirty = true;
+      
+      // y is either pure and local, or impure
       
       // -- find a shared reason for non-shared literal
       CRef ySharedReason = sharedReason (y);
@@ -500,7 +510,6 @@ CRef Solver::sharedReason (Var x)
             localSeen [var (c[j])] = true;
           }
     }
-  
   
   if (!dirty) // reason(x) is already shared, nothing to do
     shared_reason[x] = reason (x);
