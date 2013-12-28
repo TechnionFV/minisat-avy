@@ -530,6 +530,159 @@ CRef Solver::sharedReason (Var x)
   return shared_reason [x];
 }
 
+CRef purifyLemma (CRef confl, CRef lemma)
+{
+  bool dirty = false;
+  
+  Clause &cc = ca[confl];
+  bool purity = true;
+  
+  add_tmp.clear ();  
+  analyze_toclear.clear ();
+  if (lemma != CRef_Undef)
+    {
+      Cluase &lc = ca[lemma];
+      for (int i = 0; i < lc.size (); i++)
+        {
+          Var x = var (lc[i]);
+          seen [x] = 1;
+          assert (level (x) <= 1);
+          if (level (x) == 1) add_tmp.push (lc[i]);
+          // level (x) == 0
+          else if (pure_vars [x] && part_vars [x] == cc.part ())
+            {
+              analyze_toclear.push (lc [i]);
+              dirty = true;
+            }
+          else if (shared [x] && part_vars [x] != cc.part ())
+            add_tmp.push (lc[i]);
+          else
+            {
+              dirty = true;
+              analyze_toclear.push (lc [i]);
+              // resolve with shared reason
+              CRef xcr = sharedReason (x);
+              assert (xcr != CRef_Undef);
+              Clause &xc = ca[xcr];
+              purity = purity && xc.pure () && xc.part () == cc.part ();
+              for (int j = 1; j < xc.size (); j++)
+                if (!seen [var (xc [j])]) 
+                  {
+                    dirty = true;
+                    add_tmp.push (xc [j]);
+                  }
+            }
+        }
+    }
+  
+  // -- analyze the conflict
+
+  // -- process the conflict clause
+  for (int i = 0; i < cc.size (); ++i)
+    {
+      Var x = var (cc[i]);
+      if (seen [x]) continue;
+
+      seen [x] = true;
+      // level 2 variables are marked for resolution
+      if (level (x) >= 2) dirty = true;
+      // pure variables can be silently resolved away
+      else if (pure_vars [x] && part_vars [x] == cc.part ()) 
+        analyze_toclear.push (cc[i]);
+      // shared from another partition
+      else if (shared [x] && part_vars [x] != cc.part ()) 
+        {
+          dirty = true;
+          add_tmp.push (cc [i]);
+        }
+      else
+        {
+          dirty = true;
+          analyze_toclear.push (cc [i]);
+          purity = resolveShared (x, add_tmp, cc.part ()) && purity;
+        }
+    }
+
+  // -- walk the trail
+  for (int i = trail.size () - 1; i < trail_lim[1]; --i)
+    {
+      if (!seen [var (trail [i])]) continue;
+      seen [x] = 0;
+      
+      assert (reason (x) != CRef_Undef);
+      Clause &c = ca [reason (x)];
+      for (int j = 1; j < c.size (); ++j)
+        {
+          Var y = var (c[j]);
+          if (seen [y]) continue;
+          
+          if (level (y) > 1) 
+              seen [y] = 1;
+          else
+            {
+              // handle level 0 stuff
+              assert (level (y) == 0);
+              resolveLevel0 (c[j], add_tmp, cc.part (), 
+                             purity, analyze_toclear, dirty);          
+            }
+        }
+    }
+  
+  
+  for (int i = 0; i < analyze_toclear.size (); ++i)
+    seen [var (analyze_toclear [i])] = 0;
+  analyze_toclear.clear ();
+
+  for (int i = 0; i < add_tmp.size (); ++i)
+    seen [var (add_tmp [i])] = 0;
+  add_tmp.clear ();
+}
+
+
+void Solver::resolveLevel0 (Lit lit, 
+                            vec<Lit> &out_clause, 
+                            uint32_t part, bool &purity,
+                            vec<Lit> &to_clear, bool &dirty)
+{
+  Var x = var (lit);
+  if (seen [x]) return;
+  seen [x] = 1;
+
+  if (pure_vars [x] && part_vars [x] == part) 
+    to_clear.push (lit);
+  // shared from another partition
+  else if (shared [x] && part_vars [x] != part) 
+    {
+      dirty = true;
+      out_cluase.push (lit);
+    }
+  else
+    {
+      dirty = true;
+      analyze_toclear.push (lit);
+      purity = resolveShared (x, add_tmp, cc.part (), purity) && purity;
+    }
+  
+}
+
+bool Solver::resolveShared (Var x, vec<Lit> &out_clause, uint32_t part)
+{
+  CRef r = sharedReason (x);
+  assert (r != CRef_Undef);
+  Clause &rc = ca [r];
+  
+  for (int i = 1; i < rc.size (); i++)
+    {
+      if (!seen [var (rc [i])])
+        {
+          seen [var (rc [i])] = 1;
+          out_clause.push (rc [i]);
+        }
+    }
+  
+  return rc.pure () && part == rc.part ();
+}
+
 
 //=================================================================================================
 // Minor methods:
