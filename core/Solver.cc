@@ -454,6 +454,69 @@ CRef Solver::replay ()
   return confl;
 }
 
+CRef Solver::interpolate ()
+{
+  // -- purification head
+  int phead;
+  
+  phead = purify_core (phead, itp);
+  
+}
+
+int Solver::purify_core (int phead, vec<CRef> &out_itp)
+{
+  assert (phead <= trail.size ());
+  if (phead >= trail.size ()) return phead;
+  
+  for (int i = phead; i < trail.size (); ++i)
+    {
+      Var x = var (trail [i]);
+      assert (level (x) == 0);
+      CRef cr = reason (x);
+      Clause &c = ca [cr];
+
+      if (!c.core ()) continue;
+
+      
+      // -- part0 clause
+      if (c.part () == 0)
+        {
+          assert (c.pure ());
+          if (pure_vars [x])
+            {
+              // -- if trail[i] is obtained completelly by part0
+              // -- resolution, ensure it is justified by itself
+              if (c.size () > 1)
+                {
+                  add_tmp.clear ();
+                  add_tmp.push (c[0]);
+                  cr = ca.alloc (add_tmp, true);
+                  c = ca [cr];
+                  c.pure (1);
+                  c.core (1);
+                  c.part (0);
+                  vardata [x].reason = cr;
+                }
+            }
+          else
+            vardata[x].reason = purifyClause (cr);
+          assert (reason (x) != CRef_Undef);
+        }
+      // -- part1 clause (impure)
+      else if (c.part () == 1 && !pure_vars [x])
+        {
+          // -- find contribution of part0, and log it as part of an
+          // -- interpolant
+          for (int j = 1; j < c.size (); ++j)
+            {
+              Clause &r = ca [ reason (var (c[i])) ];
+              if (r.part () == 0 && r.pure ()) out_itp.push (r);
+            }
+        }
+    }
+}
+
+
 CRef Solver::sharedReason (Var x)
 {
   assert (reason (x) != CRef_Undef);
