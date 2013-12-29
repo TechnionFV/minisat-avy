@@ -547,7 +547,6 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
           Var x = var (lc [i]);
           assert (level (x) == 1);
           add_tmp.push (lc [i]);
-          seen [x] = 1;
         }
     }
 
@@ -567,7 +566,7 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
 
           seen [x] = 1;
           if (level (x) == 0) analyze_toclear.push (c[i]);
-          else if (level (x) == 1) add_tmp.push (c [i]);
+          else if (level (x) == 1 && lemma != CRef_Undef) add_tmp.push (c [i]);
           else 
             {
               assert (level (x) == 2);
@@ -593,6 +592,16 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
       pathC--;
     }
   while (true);
+
+#ifndef NDEBUG
+  // -- check that we got the original lema
+  if (lemma != CRef_Undef)
+    {
+      Clause &lc = ca [lemma];
+      for (int i = 0; i < lc.size (); ++i)
+        assert (seen [var (lc [i])]);
+    }
+#endif
 
   // -- clear seen
   for (int i = 0; i < analyze_toclear.size (); ++i) 
