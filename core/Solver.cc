@@ -466,6 +466,8 @@ CRef Solver::sharedReason (Var x)
   // -- learnt clause and seen arrays.
   vec<Lit> newReason;
   vec<bool> localSeen;
+  localSeen.growTo (nVars (), 0);
+
   newReason.capacity (r.size ());
   newReason.push (r [0]);
 
@@ -473,27 +475,21 @@ CRef Solver::sharedReason (Var x)
   for (int i = 1; i < r.size (); i++)
     {
       Var y = var (r [i]);
-      if (pure_vars [y])
+      if (pure_vars [y] && part_vars [y] == r.part ())
         {
-          if (part_vars [y] == r.part ()) // partition-local resolution
-            {
-              dirty = true;
-              continue;
-            }
-          else if (shared [y]) // y is pure and shared, keep it
-            {
-              newReason.push (r[i]);
-              continue;
-            }
+          dirty = true;
+          continue;
         }
       else if (shared [y] && part_vars [y] != r.part ())
         {
           newReason.push (r[i]);
+          localSeen [y] = 1;
           continue;
         }
       
 
-      // -- will create new clause, something has changed
+      // -- will create new clause, something has changed (r[i] will
+      // -- not be added to the reason)
       dirty = true;
       
       // -- find a shared reason for non-shared literal
@@ -501,8 +497,6 @@ CRef Solver::sharedReason (Var x)
       // -- failed to find a shared reason, abort
       if (ySharedReason == CRef_Undef) return CRef_Undef;
 
-      // -- allocate localSeen only when necessary
-      if (localSeen.size () < nVars ()) localSeen.growTo (nVars (), false);
       // -- resolve the sharedReason to eliminate non-shared literal
       Clause &c = ca [ySharedReason];
       // -- pure if the clause resolved with is pure and in the same partition
