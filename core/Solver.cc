@@ -535,6 +535,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
   
   if (cls != CRef_Undef)
     {
+      // -- ensure that cls is a subsequence of the pure clause
       Clause &lc = ca[cls];
       for (int i = 0; i < lc.size (); ++i)
         {
@@ -612,12 +613,10 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
       else if (shared [x] && part_vars [x] != cc.part ()) 
         {
           dirty = true;
-          pure_seen [x] = 1;
           add_tmp.push (pure_todo [i]);
         }
       else // resolve with shared reason of x
         {
-          dirty = true;
           CRef xcr = sharedReason (x);
           assert (xcr != CRef_Undef);
           Clause &xc = ca[xcr];
@@ -625,8 +624,9 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
           for (int j = 1; j < xc.size (); j++)
             if (!pure_seen [var (xc [j])]) 
               {
-                add_tmp.push (xc [j]);
+                dirty = true;
                 pure_seen [var (xc [j])] = 1;
+                add_tmp.push (xc [j]);
               }
         } 
     }
@@ -640,6 +640,8 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
   CRef res = ca.alloc (add_tmp, true);
   ca [res].pure (purity);
   ca [res].part (cc.part ());
+  // -- mark as deleted so that the caller can decide to reattach and
+  // -- resurect the purified clause
   ca [res].mark (1);
   return res;
 }
