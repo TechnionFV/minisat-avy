@@ -67,7 +67,7 @@ public:
     bool    validLemma   (CRef cr);
     CRef    replay ();
     CRef    sharedReason (Var x);
-    CRef    purifyLemma (CRef confl, CRef lemma = CRef_Undef);
+    CRef    purifyClause (CRef confl, CRef cls = CRef_Undef);
 
     bool    markCore (Var x) 
     {

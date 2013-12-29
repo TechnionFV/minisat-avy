@@ -524,7 +524,7 @@ CRef Solver::sharedReason (Var x)
   return shared_reason [x];
 }
 
-CRef Solver::purifyLemma (CRef confl, CRef lemma)
+CRef Solver::purifyClause (CRef confl, CRef cls)
 {
   bool dirty = false;
   
@@ -533,9 +533,9 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
   add_tmp.clear ();
   analyze_toclear.clear ();
   
-  if (lemma != CRef_Undef)
+  if (cls != CRef_Undef)
     {
-      Clause &lc = ca[lemma];
+      Clause &lc = ca[cls];
       for (int i = 0; i < lc.size (); ++i)
         {
           Var x = var (lc [i]);
@@ -560,7 +560,7 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
 
           seen [x] = 1;
           if (level (x) == 0) analyze_toclear.push (c[i]);
-          else if (level (x) == 1 && lemma != CRef_Undef) add_tmp.push (c [i]);
+          else if (level (x) == 1 && cls != CRef_Undef) add_tmp.push (c [i]);
           else 
             {
               assert (level (x) == 2);
@@ -589,9 +589,9 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
 
 #ifndef NDEBUG
   // -- check that we got the original lema
-  if (lemma != CRef_Undef)
+  if (cls != CRef_Undef)
     {
-      Clause &lc = ca [lemma];
+      Clause &lc = ca [cls];
       for (int i = 0; i < lc.size (); ++i)
         assert (seen [var (lc [i])]);
     }
@@ -635,7 +635,7 @@ CRef Solver::purifyLemma (CRef confl, CRef lemma)
   for (int i = 0; i < analyze_toclear.size (); ++i)
     seen [var (analyze_toclear [i])] = 0;
 
-  if (!dirty) return lemma;
+  if (!dirty) return cls;
   
   CRef res = ca.alloc (add_tmp, true);
   ca [res].pure (purity);
