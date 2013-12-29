@@ -241,6 +241,7 @@ protected:
     vec<Lit>            analyze_stack;
     vec<Lit>            analyze_toclear;
     vec<Lit>            add_tmp;
+    vec<char>           pure_seen;
 
     double              max_learnts;
     double              learntsize_adjust_confl;

@@ -556,16 +556,16 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
       for (int i = (p == lit_Undef ? 0 : 1); purity && i < c.size (); ++i)
         {
           Var x = var (c[i]);
-          if (seen [x]) continue;
+          if (pure_seen [x]) continue;
 
-          seen [x] = 1;
+          pure_seen [x] = 1;
           if (level (x) == 0) analyze_toclear.push (c[i]);
           else if (level (x) == 1 && cls != CRef_Undef) add_tmp.push (c [i]);
           else 
             {
               assert (level (x) == 2);
               pathC++;
-              seen [x] = 1;
+              pure_seen [x] = 1;
             }
         }
 
@@ -578,11 +578,11 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
         }
       
       if (pathC <= 0) break;
-      while (!seen [var (trail [index--])]);
+      while (!pure_seen [var (trail [index--])]);
       
       p = trail [index + 1];
       confl = reason (var (p));
-      seen [var(p)] = 0;
+      pure_seen [var(p)] = 0;
       pathC--;
     }
   while (true);
@@ -593,26 +593,26 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
     {
       Clause &lc = ca [cls];
       for (int i = 0; i < lc.size (); ++i)
-        assert (seen [var (lc [i])]);
+        assert (pure_seen [var (lc [i])]);
     }
 #endif
 
-  // -- clear seen
+  // -- clear pure_seen
   for (int i = 0; i < analyze_toclear.size (); ++i) 
-    seen [var (analyze_toclear [i])] = 0;
+    pure_seen [var (analyze_toclear [i])] = 0;
   
   // -- process all level 0 literals
   for (int i = 0; i < analyze_toclear.size (); ++i)
     {
       Var x = var (analyze_toclear [i]);
-      if (seen [x]) continue;
+      if (pure_seen [x]) continue;
 
-      seen [x] = 1;
+      pure_seen [x] = 1;
       if (pure_vars [x] && part_vars [x] == cc.part ()) continue;
       else if (shared [x] && part_vars [x] != cc.part ()) 
         {
           dirty = true;
-          seen [x] = 1;
+          pure_seen [x] = 1;
           add_tmp.push (analyze_toclear [i]);
         }
       else // resolve with shared reason of x
@@ -623,17 +623,17 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
           Clause &xc = ca[xcr];
           purity = purity && xc.pure () && xc.part () == cc.part ();
           for (int j = 1; j < xc.size (); j++)
-            if (!seen [var (xc [j])]) 
+            if (!pure_seen [var (xc [j])]) 
               {
                 add_tmp.push (xc [j]);
-                seen [var (xc [j])] = 1;
+                pure_seen [var (xc [j])] = 1;
               }
         } 
     }
   for (int i = 0; i < add_tmp.size (); ++i) 
-    seen [var (add_tmp [i])] = 0;
+    pure_seen [var (add_tmp [i])] = 0;
   for (int i = 0; i < analyze_toclear.size (); ++i)
-    seen [var (analyze_toclear [i])] = 0;
+    pure_seen [var (analyze_toclear [i])] = 0;
 
   if (!dirty) return cls;
   
@@ -661,6 +661,7 @@ Var Solver::newVar(bool sign, bool dvar)
     //activity .push(0);
     activity .push(rnd_init_act ? drand(random_seed) * 0.00001 : 0);
     seen     .push(0);
+    pure_seen.push (0);
     polarity .push(sign);
     decision .push();
     trail    .capacity(v+1);
