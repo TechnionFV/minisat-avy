@@ -531,7 +531,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
   Clause &cc = ca[confl];
   
   add_tmp.clear ();
-  analyze_toclear.clear ();
+  pure_todo.clear ();
   
   if (cls != CRef_Undef)
     {
@@ -559,7 +559,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
           if (pure_seen [x]) continue;
 
           pure_seen [x] = 1;
-          if (level (x) == 0) analyze_toclear.push (c[i]);
+          if (level (x) == 0) pure_todo.push (c[i]);
           else if (level (x) == 1 && cls != CRef_Undef) add_tmp.push (c [i]);
           else 
             {
@@ -598,13 +598,13 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
 #endif
 
   // -- clear pure_seen
-  for (int i = 0; i < analyze_toclear.size (); ++i) 
-    pure_seen [var (analyze_toclear [i])] = 0;
+  for (int i = 0; i < pure_todo.size (); ++i) 
+    pure_seen [var (pure_todo [i])] = 0;
   
   // -- process all level 0 literals
-  for (int i = 0; i < analyze_toclear.size (); ++i)
+  for (int i = 0; i < pure_todo.size (); ++i)
     {
-      Var x = var (analyze_toclear [i]);
+      Var x = var (pure_todo [i]);
       if (pure_seen [x]) continue;
 
       pure_seen [x] = 1;
@@ -613,7 +613,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
         {
           dirty = true;
           pure_seen [x] = 1;
-          add_tmp.push (analyze_toclear [i]);
+          add_tmp.push (pure_todo [i]);
         }
       else // resolve with shared reason of x
         {
@@ -632,8 +632,8 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
     }
   for (int i = 0; i < add_tmp.size (); ++i) 
     pure_seen [var (add_tmp [i])] = 0;
-  for (int i = 0; i < analyze_toclear.size (); ++i)
-    pure_seen [var (analyze_toclear [i])] = 0;
+  for (int i = 0; i < pure_todo.size (); ++i)
+    pure_seen [var (pure_todo [i])] = 0;
 
   if (!dirty) return cls;
   
