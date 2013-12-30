@@ -454,13 +454,99 @@ CRef Solver::replay ()
   return confl;
 }
 
-CRef Solver::interpolate ()
+void Solver::interpolate (vec<CRef> &itp)
 {
+  assert (validate);
   // -- purification head
-  int phead;
-  
+  int phead = 0;
+
+  CRef confl = propagate ();
+  assert (confl == CRef_Undef);
   phead = purify_core (phead, itp);
+
+  if (proof.size () == 0) return;
   
+
+  for (int i = 0; i < proof.size (); ++i)
+    {
+      CRef cr = proof [i];
+      Clause &c = ca[cr];
+      
+      // -- delete clause that was deleted before (except for locked clauses)
+      if (c.mark () == 0 && !locked (c))
+        {
+          detachClause (cr);
+          c.mark (1);
+          continue;
+        }
+      // -- if current clause is not core or already present, continue
+      if (c.core () == 0 || c.mark () == 0) continue;
+      
+      if (!c.pure ())
+        {
+          newDecisionLevel ();
+          for (int j = 0; j < c.size (); ++j) enqueue (~c[j]);
+          newDecisionLevel ();
+          CRef p = propagate ();
+          assert (p != CRef_Undef);
+          
+          if (c.part () == 0 && ca[p].part () == 0)
+            cr = purifyClause (p, cr);
+          else
+            cr = analyzeItp (p, cr, itp);
+          c = ca[cr];
+          cancelUntil (0);
+        }
+      if (c.size () <= 1 || value (c[1]) == l_False)
+        {
+          uncheckedEnqueue (c[0], cr);
+          confl = propagate ();
+          if (confl == CRef_Undef) phead = purify_core (phead, itp);
+          else break;
+        }   
+      else
+        {
+          attachClause (cr);
+          c.mark (0);
+        }
+      
+    }
+  assert (confl != CRef_Undef);
+  
+  // -- interpolate the last conflict
+  Clause &conlfC = ca[conlf];
+
+  // -- ensure the conflict clause is pure if from part0
+  if (conflC.part () == 0)
+    {
+      if (!conflC.pure ())
+        {
+          confl = purifyClause (confl);
+          conflC = ca [confl];
+        }
+      itp.push (confl);
+    }  
+  else 
+    {
+      for (int i = 0; i < confC.size (); ++i)
+        {
+          Var x = var (conflC[i]);
+          Clause &r = reason (x);
+          if (r.part () == 0) itp.push (reason (x));
+        }
+    }  
+}
+
+CRef Solver::analyzeItp (CRef confl, CRef cls, vec<CRef> &itp)
+{
+  Clause &clsC = ca[cls];
+  Clause &c = ca[confl];
+
+  assert (c.part () == 1 && !c.pure ());
+
+  // analyze confl for a bit. purify all A clauses and log them, 
+  // return new clause
+  return cls;
 }
 
 int Solver::purify_core (int phead, vec<CRef> &out_itp)
