@@ -460,11 +460,11 @@ void Solver::interpolate (vec<CRef> &itp)
   // -- purification head
   int phead = 0;
 
+  if (proof.size () == 0) return;
+
   CRef confl = propagate ();
   assert (confl == CRef_Undef);
   phead = purifyCore (phead, itp);
-
-  if (proof.size () == 0) return;
   
 
   for (int i = 0; i < proof.size (); ++i)
@@ -490,9 +490,10 @@ void Solver::interpolate (vec<CRef> &itp)
           CRef p = propagate ();
           assert (p != CRef_Undef);
           
+          // -- if impure part0 clause, purify 
           if (c.part () == 0 && ca[p].part () == 0)
             cr = purifyClause (p, cr);
-          else
+          else // if impure part1 clause, interpolate
             analyzeItp (p, itp);
           c = ca[cr];
           cancelUntil (0);
@@ -546,7 +547,7 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
   int pathC = 0;
   int index = trail.size () - 1;
   
-  do
+  while (true)
     {
       Clause &c = ca[confl];
 
@@ -565,24 +566,23 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
       for (int j = (p == lit_Undef ? 0 : 1); j < c.size (); ++j)
         {
           Lit q = c[j];
-          if (!seen [var (q)] & level (var (q)) > 1)
-            {
-              seen [var (q)] = 1;
-              if (level (var(q)) >= decisionLevel ())
+          if (!seen [var (q)] && level (var (q)) > 0)
+            if (level (var(q)) >= decisionLevel ())
+              {
+                seen [var (q)] = 1;
                 pathC++;
-            }
-          
-
-          if (pathC <= 0) break;          
-          while (!seen [var (trail [index--])]);
-          
-          p = trail [index + 1];
-          confl = reason (var (p));
-          seen [var (p)] = 0;
-          pathC--;
+              }
         }
+
+      if (pathC <= 0) break;          
+      while (!seen [var (trail [index--])]);
+          
+      p = trail [index + 1];
+      confl = reason (var (p));
+      seen [var (p)] = 0;
+      pathC--;
+      
     }
-  while (true);  
 }
 
 int Solver::purifyCore (int phead, vec<CRef> &out_itp)
