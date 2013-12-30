@@ -639,77 +639,6 @@ int Solver::purifyCore (int phead, vec<CRef> &out_itp)
     }
 }
 
-
-CRef Solver::sharedReason (Var x)
-{
-  assert (reason (x) != CRef_Undef);
-  if (shared_reason [x] != CRef_Undef) return shared_reason[x];
-
-  Clause &r = ca[reason (x)];
-  bool purity = r.pure ();
-
-  // -- sharedReason is recursive. It requires local copies of the
-  // -- learnt clause and seen arrays.
-  vec<Lit> newReason;
-  vec<bool> localSeen;
-  localSeen.growTo (nVars (), 0);
-
-  newReason.capacity (r.size ());
-  newReason.push (r [0]);
-
-  bool dirty = false;
-  for (int i = 1; i < r.size (); i++)
-    {
-      Var y = var (r [i]);
-      if (pure_vars [y] && part_vars [y] == r.part ())
-        {
-          dirty = true;
-          continue;
-        }
-      else if (shared [y] && part_vars [y] != r.part ())
-        {
-          newReason.push (r[i]);
-          localSeen [y] = 1;
-          continue;
-        }
-      
-
-      // -- will create new clause, something has changed (r[i] will
-      // -- not be added to the reason)
-      dirty = true;
-      
-      // -- find a shared reason for non-shared literal
-      CRef ySharedReason = sharedReason (y);
-      // -- failed to find a shared reason, abort
-      if (ySharedReason == CRef_Undef) return CRef_Undef;
-
-      // -- resolve the sharedReason to eliminate non-shared literal
-      Clause &c = ca [ySharedReason];
-      // -- pure if the clause resolved with is pure and in the same partition
-      purity = purity && c.pure () && c.part () == r.part ();
-      for (int j = 1; j < c.size (); j++)
-        if (!localSeen [var (c[j])])
-          {
-            newReason.push (c[j]);
-            localSeen [var (c[j])] = true;
-          }
-    }
-  
-  if (!dirty) // reason(x) is already shared, nothing to do
-    shared_reason[x] = reason (x);
-  else // create new clause for shared reason and attach to db
-    {
-      shared_reason [x] = ca.alloc (newReason, true);
-      if (newReason.size () > 1) attachClause (shared_reason[x]);
-      ca [ shared_reason [x] ].part (r.part ());
-      ca [ shared_reason [x] ].core (r.core ());
-      // assert (purity); // expect pure clauses here
-      ca [ shared_reason [x] ].pure (purity);
-    }
-
-  return shared_reason [x];
-}
-
 CRef Solver::purifyClause (CRef confl, CRef cls)
 {
   bool dirty = false;
@@ -803,7 +732,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
         }
       else // resolve with shared reason of x
         {
-          CRef xcr = sharedReason (x);
+          CRef xcr = reason (x);
           assert (xcr != CRef_Undef);
           Clause &xc = ca[xcr];
           purity = purity && xc.pure () && xc.part () == cc.part ();
@@ -856,7 +785,6 @@ Var Solver::newVar(bool sign, bool dvar)
     shared   .push(false);
     pure_vars.push (true);
     part_vars.push (0);
-    shared_reason.push (CRef_Undef);
     setDecisionVar(v, dvar);
 
     if (v == 200) markCurrentAsA();
@@ -980,7 +908,6 @@ void Solver::cancelUntil(int level) {
             if (phase_saving > 1 || (phase_saving == 1) && c > trail_lim.last())
                 polarity[x] = sign(trail[c]);
             insertVarOrder(x); 
-            shared_reason [x] = CRef_Undef;
 
             if (validate)
               {
@@ -1832,14 +1759,6 @@ void Solver::relocAll(ClauseAllocator& to)
             ca.reloc(vardata[v].reason, to);
     }
 
-    // All shared reasons:
-    for (int i = 0; i < trail.size (); i++)
-      {
-        Var v = var (trail [i]);
-        if (shared_reason[v] != CRef_Undef)
-          ca.reloc (shared_reason[v], to);
-      }
-    
     // All learnt:
     //
     for (int i = 0; i < learnts.size(); i++)
