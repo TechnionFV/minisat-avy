@@ -502,8 +502,8 @@ void Solver::interpolate (vec<CRef> &itp)
         {
           uncheckedEnqueue (c[0], cr);
           confl = propagate ();
-          if (confl == CRef_Undef) phead = purifyCore (phead, itp);
-          else break;
+          phead = purifyCore (phead, itp);
+          if (confl != CRef_Undef)  break;
         }   
       else
         {
@@ -520,11 +520,8 @@ void Solver::interpolate (vec<CRef> &itp)
   // -- ensure the conflict clause is pure if from part0
   if (conflC.part () == 0)
     {
-      if (!conflC.pure ())
-        {
-          confl = purifyClause (confl);
-          conflC = ca [confl];
-        }
+      confl = purifyClause (confl);
+      conflC = ca [confl];
       itp.push (confl);
     }  
   else 
@@ -676,7 +673,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
 
           pure_seen [x] = 1;
           if (level (x) == 0) pure_todo.push (c[i]);
-          else if (level (x) == 1 && cls != CRef_Undef) add_tmp.push (c [i]);
+          else if (level (x) == 1 && cls == CRef_Undef) add_tmp.push (c [i]);
           else 
             {
               assert (level (x) == 2);
@@ -704,7 +701,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
   while (true);
 
 #ifndef NDEBUG
-  // -- check that we got the original lema
+  // -- check that we got the original lemma
   if (cls != CRef_Undef)
     {
       Clause &lc = ca [cls];
@@ -750,7 +747,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
   for (int i = 0; i < pure_todo.size (); ++i)
     pure_seen [var (pure_todo [i])] = 0;
 
-  if (!dirty) return cls;
+  if (!dirty) return cls != CRef_Undef ? cls : confl;
   
   CRef res = ca.alloc (add_tmp, true);
   ca [res].pure (purity);
