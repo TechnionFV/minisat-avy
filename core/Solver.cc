@@ -462,7 +462,7 @@ void Solver::interpolate (vec<CRef> &itp)
 
   CRef confl = propagate ();
   assert (confl == CRef_Undef);
-  phead = purify_core (phead, itp);
+  phead = purifyCore (phead, itp);
 
   if (proof.size () == 0) return;
   
@@ -493,7 +493,7 @@ void Solver::interpolate (vec<CRef> &itp)
           if (c.part () == 0 && ca[p].part () == 0)
             cr = purifyClause (p, cr);
           else
-            cr = analyzeItp (p, cr, itp);
+            analyzeItp (p, itp);
           c = ca[cr];
           cancelUntil (0);
         }
@@ -501,7 +501,7 @@ void Solver::interpolate (vec<CRef> &itp)
         {
           uncheckedEnqueue (c[0], cr);
           confl = propagate ();
-          if (confl == CRef_Undef) phead = purify_core (phead, itp);
+          if (confl == CRef_Undef) phead = purifyCore (phead, itp);
           else break;
         }   
       else
@@ -514,7 +514,7 @@ void Solver::interpolate (vec<CRef> &itp)
   assert (confl != CRef_Undef);
   
   // -- interpolate the last conflict
-  Clause &conlfC = ca[conlf];
+  Clause &conflC = ca[confl];
 
   // -- ensure the conflict clause is pure if from part0
   if (conflC.part () == 0)
@@ -528,28 +528,64 @@ void Solver::interpolate (vec<CRef> &itp)
     }  
   else 
     {
-      for (int i = 0; i < confC.size (); ++i)
+      for (int i = 0; i < conflC.size (); ++i)
         {
           Var x = var (conflC[i]);
-          Clause &r = reason (x);
+          Clause &r = ca [reason (x)];
+
           if (r.part () == 0) itp.push (reason (x));
         }
     }  
 }
 
-CRef Solver::analyzeItp (CRef confl, CRef cls, vec<CRef> &itp)
+void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
 {
-  Clause &clsC = ca[cls];
-  Clause &c = ca[confl];
+  assert (ca[confl].part () == 1 && !ca[confl].pure ());
+  
+  Lit p = lit_Undef;
+  int pathC = 0;
+  int index = trail.size () - 1;
+  
+  do
+    {
+      Clause &c = ca[confl];
 
-  assert (c.part () == 1 && !c.pure ());
+      // if part0 clause, purify (if necessary) and add to the interpolant
+      if (c.part () == 0)
+        {
+          if (!c.pure ())
+            {
+              confl = purifyClause (confl);
+              c = ca [confl];
+            }
+          assert (confl != CRef_Undef);
+          out_itp.push (confl);
+        }
+      
+      for (int j = (p == lit_Undef ? 0 : 1); j < c.size (); ++j)
+        {
+          Lit q = c[j];
+          if (!seen [var (q)] & level (var (q)) > 1)
+            {
+              seen [var (q)] = 1;
+              if (level (var(q)) >= decisionLevel ())
+                pathC++;
+            }
+          
 
-  // analyze confl for a bit. purify all A clauses and log them, 
-  // return new clause
-  return cls;
+          if (pathC <= 0) break;          
+          while (!seen [var (trail [index--])]);
+          
+          p = trail [index + 1];
+          confl = reason (var (p));
+          seen [var (p)] = 0;
+          pathC--;
+        }
+    }
+  while (true);  
 }
 
-int Solver::purify_core (int phead, vec<CRef> &out_itp)
+int Solver::purifyCore (int phead, vec<CRef> &out_itp)
 {
   assert (phead <= trail.size ());
   if (phead >= trail.size ()) return phead;
@@ -595,8 +631,9 @@ int Solver::purify_core (int phead, vec<CRef> &out_itp)
           // -- interpolant
           for (int j = 1; j < c.size (); ++j)
             {
-              Clause &r = ca [ reason (var (c[i])) ];
-              if (r.part () == 0 && r.pure ()) out_itp.push (r);
+              CRef rr = reason (var (c[j]));
+              Clause &r = ca [ rr ];
+              if (r.part () == 0 && r.pure ()) out_itp.push (rr);
             }
         }
     }
