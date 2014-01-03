@@ -10,7 +10,11 @@ namespace Minisat {
 class Interpolation {
 
 public:
-    Interpolation (const Solver& s) : solver(s) {}
+    Interpolation (const Solver& s) : solver(s)
+    {
+        m_pGia = Gia_ManStart(100);
+        m_pGia->pName = "Interpolant";
+    }
 
     int interpolate(CRef parent, Var resolvent, CRef p1, CRef p2)
     {
@@ -30,6 +34,28 @@ public:
 
         clause2formula.insert(parent, f);
         return f;
+    }
+
+    void initInterpolant(CRef clause, const vec<Lit>& lits)
+    {
+        if (solver.isB(clause))
+            clause2formula.insert(clause, Gia_ManConst1Lit());
+        else
+        {
+            int f = Gia_ManConst0Lit();
+            for (int i=0; i < lits.size(); i++)
+            {
+                Lit l = lits[i];
+                Var v = var(l);
+                if (solver.shared[v] == true)
+                {
+                    int n = Gia_ManAppendCi(m_pGia);
+                    if (sign(l))
+                        n = Abc_LitNot(n);
+                    f = Gia_ManAppendOr(m_pGia, f, n);
+                }
+            }
+        }
     }
 
     Gia_Man_t* getManager() { return m_pGia; }
