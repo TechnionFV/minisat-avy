@@ -49,12 +49,21 @@ public:
                 Var v = var(l);
                 if (solver.shared[v] == true)
                 {
-                    int n = Gia_ManAppendCi(m_pGia);
+                    int n = 0;
+                    if (var2formula.has(v))
+                        n = var2formula[v];
+                    else
+                    {
+                        n = Gia_ManAppendCi(m_pGia);
+                        var2formula.insert(v, n);
+                    }
+
                     if (sign(l))
                         n = Abc_LitNot(n);
                     f = Gia_ManAppendOr(m_pGia, f, n);
                 }
             }
+            clause2formula.insert(clause, f);
         }
     }
 
@@ -62,9 +71,10 @@ public:
     int getInterpolant(CRef clause) { assert(clause2formula.has(clause)); return clause2formula[clause];}
 
 private:
-    Gia_Man_t* m_pGia;
-    const Solver& solver;
+    Gia_Man_t*     m_pGia;
+    const Solver&  solver;
     Map<CRef, int> clause2formula;
+    Map<Var, int>  var2formula;
 };
 
 }
