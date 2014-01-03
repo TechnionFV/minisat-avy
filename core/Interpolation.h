@@ -16,6 +16,13 @@ public:
         m_pGia->pName = "Interpolant";
     }
 
+    ~Interpolation()
+    {
+        clause2formula.clear();
+        var2formula.clear();
+        Gia_ManStop(m_pGia);
+    }
+
     int interpolate(CRef parent, Var resolvent, CRef p1, CRef p2)
     {
         if (clause2formula.has(parent)) return clause2formula[parent];
@@ -24,13 +31,9 @@ public:
         int f2 = clause2formula[p2];
         int f = 0;
         if (solver.isLocalA(resolvent))
-        {
             f = Gia_ManAppendOr(m_pGia, f1, f2);
-        }
         else
-        {
             f = Gia_ManAppendAnd(m_pGia, f1, f2);
-        }
 
         clause2formula.insert(parent, f);
         return f;
@@ -67,7 +70,7 @@ public:
         }
     }
 
-    Gia_Man_t* getManager() { return m_pGia; }
+    Gia_Man_t* getManager()         { return m_pGia; }
     int getInterpolant(CRef clause) { assert(clause2formula.has(clause)); return clause2formula[clause];}
 
 private:
