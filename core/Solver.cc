@@ -22,6 +22,7 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 
 #include "mtl/Sort.h"
 #include "core/Solver.h"
+#include "core/ProofVisitor.h"
 
 using namespace Minisat;
 
@@ -361,7 +362,7 @@ bool Solver::validLemma (CRef cr)
 }
 /// replays the final proof from the leaves to the empty clause
 /// precondition: Solver::validate() has been ran
-CRef Solver::replay ()
+CRef Solver::replay (ProofVisitor& visitor)
 {
   if (verbosity >= 2) printf ("REPLAYING: ");
   CRef confl = propagate ();

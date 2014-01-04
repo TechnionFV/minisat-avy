@@ -28,6 +28,7 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 #include "utils/Options.h"
 #include "core/Dimacs.h"
 #include "core/Solver.h"
+#include "core/ProofVisitor.h"
 
 using namespace Minisat;
 
@@ -169,7 +170,8 @@ int main(int argc, char** argv)
             printf("\n"); }
         printf(ret == l_True ? "SATISFIABLE\n" : ret == l_False ? "UNSATISFIABLE\n" : "INDETERMINATE\n");
         if (ret == l_False) printf ("%s\n", S.valid () ? "VALID" : "INVALID");
-        if (ret == l_False) S.replay ();
+        ProofVisitor visitor;
+        if (ret == l_False) S.replay (visitor);
         if (res != NULL){
             if (ret == l_True){
                 fprintf(res, "SAT\n");

@@ -30,6 +30,8 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 
 namespace Minisat {
 
+class ProofVisitor;
+
 //=================================================================================================
 // Solver -- the main class:
 
@@ -65,7 +67,7 @@ public:
     bool    okay         () const;                  // FALSE means solver is in a conflicting state
     bool    valid        ();                           // FALSE means failed validation
     bool    validLemma   (CRef cr);
-    CRef    replay ();
+    CRef    replay (ProofVisitor& visitor);
     
     void    recordLevel0();
 
@@ -157,7 +159,7 @@ public:
     int max_a_id;
     vec<bool> shared;
     void markCurrentAsA();
-    bool isLocalA(Var v);
+    bool isLocalA(Var v) const;
     Var  last_decision_var();
 
 protected:
@@ -404,9 +406,9 @@ inline void     Solver::toDimacs     (const char* file, Lit p){ vec<Lit> as; as.
 inline void     Solver::toDimacs     (const char* file, Lit p, Lit q){ vec<Lit> as; as.push(p); as.push(q); toDimacs(file, as); }
 inline void     Solver::toDimacs     (const char* file, Lit p, Lit q, Lit r){ vec<Lit> as; as.push(p); as.push(q); as.push(r); toDimacs(file, as); }
 
-inline void     Solver::markCurrentAsA      ()      { max_a_id = nVars() - 1; }
-inline bool     Solver::isLocalA            (Var v) { return ((toInt(v) <= max_a_id) && (shared[v] == false));}
-inline Var      Solver::last_decision_var   ()      { return var(trail[trail_lim.last()]); }
+inline void     Solver::markCurrentAsA    ()            { max_a_id = nVars() - 1; }
+inline bool     Solver::isLocalA          (Var v) const { return ((toInt(v) <= max_a_id) && (shared[v] == false));}
+inline Var      Solver::last_decision_var ()            { return var(trail[trail_lim.last()]); }
 
 //=================================================================================================
 // Debug etc:

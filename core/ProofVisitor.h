@@ -16,8 +16,8 @@ namespace Minisat {
 
 class ProofVisitor
 {
-    virtual int visitResolvent (CRef parent, Var resolvent, CRef p1, CRef p2);
-    virtual void visitLeaf (CRef cls, const vec<Lit>& lits);
+    virtual int  visitResolvent (CRef parent, Var resolvent, CRef p1, CRef p2) { return 0; };
+    virtual void visitLeaf (CRef cls, const vec<Lit>& lits) {};
 };
 
 }
