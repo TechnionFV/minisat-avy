@@ -498,6 +498,7 @@ void Solver::interpolate (vec<CRef> &itp)
           c = ca[cr];
           cancelUntil (0);
         }
+      
       if (c.size () <= 1 || value (c[1]) == l_False)
         {
           uncheckedEnqueue (c[0], cr);
@@ -546,18 +547,20 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
   
   while (true)
     {
+      assert (confl != CRef_Undef);
       Clause &c = ca[confl];
 
       // if part0 clause, purify (if necessary) and add to the interpolant
       if (c.part () == 0)
         {
-          if (!c.pure ())
+          if (!c.pure () || !c.learnt ())
             {
               confl = purifyClause (confl);
               c = ca [confl];
             }
           assert (confl != CRef_Undef);
           out_itp.push (confl);
+          // -- can mark confl as pure part1 at this point
         }
       
       for (int j = (p == lit_Undef ? 0 : 1); j < c.size (); ++j)
