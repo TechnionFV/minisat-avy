@@ -388,7 +388,7 @@ CRef Solver::replay ()
       // -- delete clause that was deleted before (except for locked clauses)
       if (c.mark () == 0 && !locked (c))
         {
-          detachClause (cr);
+          if (c.size () > 1) detachClause (cr);
           c.mark (1);
           if (verbosity >= 2) printf ("-");
           continue;
@@ -471,7 +471,7 @@ void Solver::interpolate ()
       // -- delete clause that was deleted before (except for locked clauses)
       if (c.mark () == 0 && !locked (c))
         {
-          detachClause (cr);
+          if (c.size () > 1) detachClause (cr);
           c.mark (1);
           if (verbosity >= 2) printf ("-");
           continue;
