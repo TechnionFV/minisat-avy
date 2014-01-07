@@ -384,32 +384,22 @@ CRef Solver::replay ()
       CRef cr = proof [i];
       assert (cr != CRef_Undef);
       Clause &c = ca [cr];
-      
-      // -- skip non-core clauses
-      if (c.core () == 0) 
+
+      // -- delete clause that was deleted before (except for locked clauses)
+      if (c.mark () == 0 && !locked (c))
+        {
+          detachClause (cr);
+          c.mark (1);
+          if (verbosity >= 2) printf ("-");
+          continue;
+        }
+      // -- if current clause is not core or already present, continue
+      if (c.core () == 0 || c.mark () == 0) 
         {
           if (verbosity >= 2) printf ("-");
-          if (c.mark () == 0 && !locked (c))
-            {
-              assert (c.size () > 1);
-              detachClause (cr);
-              c.mark (1);
-            }
           continue;
         }
       
-      // -- skip clauses that are not deteled (they do not need to be resurected)
-      if (c.mark () == 0) 
-        {
-          if (verbosity >= 2) printf (".");
-          if (!locked (c))
-            {
-              assert (c.size () > 1);
-              detachClause (cr);
-              c.mark (1);
-            }
-          continue;
-        }
       
       if (verbosity >= 2) printf ("v");
       
