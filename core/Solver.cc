@@ -882,12 +882,13 @@ bool Solver::addClause_(vec<Lit>& ps)
         }
         if (validate)
           {
-            CRef cr = ca.alloc (ps, false);
-            clauses.push (cr);
-            uncheckedEnqueue (ps[0], cr);
-            
+            CRef cr = ca.alloc (ps, false);            
             Clause &c = ca[cr];
             c.part (max_a_id == -1 ? 0 : 1);
+
+            clauses.push (cr);
+            uncheckedEnqueue (ps[0], cr);
+
             if (c.part () > 0 && toInt (var (ps[0])) <= max_a_id)
               shared [var (ps[0])] = true;
           }
@@ -895,13 +896,14 @@ bool Solver::addClause_(vec<Lit>& ps)
           uncheckedEnqueue(ps[0]);
         return ok = (propagate() == CRef_Undef);
     }else{
-        CRef cr = ca.alloc(ps, false);
+        CRef cr = ca.alloc(ps, false);        
         clauses.push(cr);
         attachClause(cr);
 
         // Clause is added, take care of the A,B stuff.
         Clause& c = ca[cr];
         c.part (max_a_id == -1 ? 0 : 1);
+
         if (c.part () > 0) {
             for (i = 0; i < ps.size(); i++) {
                 Var v = var(ps[i]);
@@ -1316,11 +1318,12 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
     // for decision level 0, update pure_vars and part_vars arrays
     if (validate && decisionLevel () == 0)
       {
-        assert (from != CRef_Undef);
+        assert (from != CRef_Undef);        
         Clause &c = ca[from];
+
         uint32_t part = c.part ();
         part_vars [var (p)] = part;
-
+        
         // -- compute purity
         bool purity = c.pure ();
         for (int i = 1; purity && i < c.size (); ++i)
