@@ -604,24 +604,8 @@ int Solver::purifyCore (int phead, vec<CRef> &out_itp)
       if (c.part () == 0)
         {
           assert (c.pure ());
-          if (pure_vars [x])
-            {
-              // -- if trail[i] is obtained completelly by part0
-              // -- resolution, ensure it is justified by itself
-              if (c.size () > 1)
-                {
-                  add_tmp.clear ();
-                  add_tmp.push (c[0]);
-                  cr = ca.alloc (add_tmp, true);
-                  c = ca [cr];
-                  c.pure (1);
-                  c.core (1);
-                  c.part (0);
-                  vardata [x].reason = cr;
-                }
-            }
-          else
-            vardata[x].reason = purifyClause (cr);
+          // -- purify even pure clauses to remove local part0 variables
+          vardata[x].reason = purifyClause (cr);
           assert (reason (x) != CRef_Undef);
         }
       // -- part1 clause (impure)
@@ -633,7 +617,11 @@ int Solver::purifyCore (int phead, vec<CRef> &out_itp)
             {
               CRef rr = reason (var (c[j]));
               Clause &r = ca [ rr ];
-              if (r.part () == 0 && r.pure ()) out_itp.push (rr);
+              if (r.part () == 0) 
+                { 
+                  assert (r.pure ()); 
+                  out_itp.push (rr);
+                }
             }
         }
     }
@@ -641,21 +629,21 @@ int Solver::purifyCore (int phead, vec<CRef> &out_itp)
 
 CRef Solver::purifyClause (CRef confl, CRef cls)
 {
+  // -- true indicates that a new clause must be created
   bool dirty = false;
-  
-  Clause &cc = ca[confl];
-  
   add_tmp.clear ();
   pure_todo.clear ();
   
+  Clause &cc = ca[confl];
+  
   if (cls != CRef_Undef)
     {
-      // -- ensure that cls is a subsequence of the pure clause
-      Clause &lc = ca[cls];
+      // -- the following code ensures that cls will be a subsequence
+      // -- of the pure clause created by this method
+      Clause &lc = ca [cls];
       for (int i = 0; i < lc.size (); ++i)
         {
-          Var x = var (lc [i]);
-          assert (level (x) == 1);
+          assert (level (var (lc [i]]) == 1);
           add_tmp.push (lc [i]);
         }
     }
@@ -663,6 +651,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
   Lit p = lit_Undef;
   int index = trail.size () - 1;
   int pathC = 0;
+  // -- purity of the clause. Assume true initially
   bool purity = true;
   do
     {
@@ -676,7 +665,8 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
 
           pure_seen [x] = 1;
           if (level (x) == 0) pure_todo.push (c[i]);
-          else if (level (x) == 1 && cls == CRef_Undef) add_tmp.push (c [i]);
+          else if (level (x) == 1) 
+            { if (cls == CRef_Undef) add_tmp.push (c [i]); }
           else 
             {
               assert (level (x) == 2);
