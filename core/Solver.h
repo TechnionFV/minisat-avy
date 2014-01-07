@@ -71,6 +71,7 @@ public:
     CRef    purifyClause (CRef confl, CRef cls = CRef_Undef);
     void    analyzeItp   (CRef confl, vec<CRef> &itp);
     int     purifyCore   (int phead, vec<CRef> &out_itp);
+    void    itpTrail ();
     
     bool    markCore (Var x) 
     {
@@ -212,6 +213,7 @@ protected:
     vec<CRef>           clauses;          // List of problem clauses.
     vec<CRef>           learnts;          // List of learnt clauses.
     vec<CRef>           proof;            // Clausal proof.
+    vec<CRef>           itp;
     vec<bool>           core_vars;
     vec<bool>           pure_vars;
     vec<uint32_t>       part_vars;
@@ -227,6 +229,7 @@ protected:
     vec<int>            trail_lim;        // Separator indices for different decision levels in 'trail'.
     vec<VarData>        vardata;          // Stores reason and level for each variable.
     int                 qhead;            // Head of queue (as index into the trail -- no more explicit propagation queue in MiniSat).
+    int                 phead;
     int                 simpDB_assigns;   // Number of top-level assignments since last execution of 'simplify()'.
     int64_t             simpDB_props;     // Remaining number of propagations that must be made before next execution of 'simplify()'.
     vec<Lit>            assumptions;      // Current set of assumptions provided to solve by the user.

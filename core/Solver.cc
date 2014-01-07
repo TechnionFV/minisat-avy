@@ -89,6 +89,7 @@ Solver::Solver() :
   , var_inc            (1)
   , watches            (WatcherDeleted(ca))
   , qhead              (0)
+  , phead (0)
   , simpDB_assigns     (-1)
   , simpDB_props       (0)
   , order_heap         (VarOrderLt(activity, max_a_id, shared))
@@ -452,13 +453,9 @@ void Solver::interpolate ()
   assert (confl == CRef_Undef);
   
   if (!validate) return ;
-
-  // -- turn validate mode off temporarily so that the proof is not
-  // -- logged while validation is hapenning
-  // -- we need purity marks in uncheckedEnqueue
-  // scopped_validate sv(*this, false);
-
   if (proof.size () == 0) return ;
+
+  itpTrail ();
 
   for (int i = 0; i < proof.size (); ++i)
     {
@@ -657,6 +654,123 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
       pathC--;
       
     }
+}
+
+void Solver::itpTrail ()
+{
+  if (verbosity >= 3) printf ("itpTrail\n");
+  if (phead >= trail.size ()) return;
+
+  for (int i = phead; i < trail.size (); ++i)
+    {
+      Var x = var (trail [i]);
+      assert (level (x) == 0);
+      CRef cr = reason (x);
+      Clause &c = ca[cr];
+      
+      if (!c.core ()) continue;
+      
+      /** core clause **/
+
+      // pure unit literal. it is its own reason
+      if (pure_vars [x])
+        {
+          if (c.size () >= 1)
+            {
+              if (verbosity >= 3) printf ("Fixing pure unit\n");
+              add_tmp.clear ();
+              add_tmp.push (c[0]);
+              cr = ca.alloc (add_tmp, c.learnt ());
+              c = ca[cr];
+              c.pure (true);
+              c.part (part_vars [x]);
+              c.mark (0);
+              c.core (1);
+              vardata [x].reason = cr;
+            }
+        }
+      else if (c.part () == 0)
+        {
+          if (verbosity >= 3) 
+            printf ("itpTrail: part0 clause: %d, sz:%d\n", cr, c.size ());
+
+          add_tmp.clear ();
+          pure_todo.clear ();
+          add_tmp.push (c[0]);
+          bool dirty = false;
+          
+          for (int j = 1; j < c.size (); j++)
+            {
+              Var y = var (c[j]);
+              if (pure_seen [y]) continue;
+
+              if (part_vars [y] == 1) 
+                {
+                  assert (shared [y]);
+                  pure_seen [y] = 1;
+                  add_tmp.push (c[j]);
+                }
+              else if (pure_vars [y])
+                {
+                  dirty = true;
+                  continue;
+                }
+              else 
+                {
+                  pure_seen [y] = 1;
+                  dirty = true;
+                  pure_todo.push (c[j]);
+                  // part0 impure , resolve with reason
+                  CRef rr = reason (y);
+                  Clause &r = ca [rr];
+                  for (int k = 1; k < r.size (); ++k)
+                    if (!pure_seen [var (r[k])])
+                      add_tmp.push (r[k]);
+                }
+            }
+          
+          for (int j = 0; j < add_tmp.size (); ++j)
+            pure_seen [var (add_tmp [j])] = 0;
+          
+          if (dirty)
+            {
+              for (int j = 0; j < pure_todo.size (); ++j)
+                pure_seen [var (pure_todo [j])] = 0;
+              pure_todo.clear ();
+
+              if (verbosity >= 3) printf ("itpTrail: purify part0 reason\n");
+              cr = ca.alloc (add_tmp, c.learnt ());
+              c = ca[cr];
+              c.core (1);
+              c.mark (0);
+              c.part (0);
+              c.pure (true);
+              vardata[x].reason = cr;
+              add_tmp.clear ();
+            }
+          else
+            if (verbosity >= 3) printf ("itpTrail: part0 clause already pure\n");
+        }
+      else 
+        {
+          assert (c.part () == 1);
+          if (verbosity >= 3) 
+            printf ("itpTrail: part1 clause: %d, sz:%d\n", cr, c.size ());
+          for (int j = 1; j < c.size (); ++j)
+            {
+              Var y = var (c[j]);
+              if (part_vars [y] == 0)
+                {
+                  assert (shared [y]);
+                  itp.push (reason (y));
+                  if (verbosity >= 3)
+                    printf ("itpTrail: got interpolant: %d\n", reason (y));
+                }
+            }    
+        }
+    }
+  
+  phead = trail.size ();
 }
 
 int Solver::purifyCore (int phead, vec<CRef> &out_itp)
