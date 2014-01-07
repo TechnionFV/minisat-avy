@@ -448,7 +448,7 @@ CRef Solver::replay ()
 /// precondition: Solver::validate() has been ran
 void Solver::interpolate ()
 {
-  if (verbosity >= 2) printf ("REPLAYING: ");
+  if (verbosity >= 2) printf ("INTERPOLATING: ");
   CRef confl = propagate ();
   // -- assume that initial clause database is consistent
   assert (confl == CRef_Undef);
@@ -525,7 +525,7 @@ void Solver::interpolate ()
       fflush (stdout);
     }
  
-  if (confl != CRef_Undef) printf ("Replay was successful\n");
+  if (confl != CRef_Undef) printf ("Interpolate was successful\n");
 }
 
 
