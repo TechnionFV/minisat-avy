@@ -452,8 +452,8 @@ void Solver::interpolate ()
   // -- assume that initial clause database is consistent
   assert (confl == CRef_Undef);
   
-  if (!validate) return ;
-  if (proof.size () == 0) return ;
+  assert (validate);
+  assert (proof.size () > 0);
 
   itpTrail ();
 
@@ -505,8 +505,10 @@ void Solver::interpolate ()
       // -- if unit clause, add to trail and propagate
       if (c.size () <= 1 || value (c[1]) == l_False) 
         {
+          assert (c.size () == 1);
           uncheckedEnqueue (c[0], cr);
           confl = propagate ();
+          if (confl == CRef_Undef) itpTrail ();
           // -- if got a conflict at level 0, bail out
           if (confl != CRef_Undef) break;
 
@@ -961,7 +963,7 @@ Var Solver::newVar(bool sign, bool dvar)
     decision .push();
     trail    .capacity(v+1);
     shared   .push(false);
-    pure_vars.push (true);
+    pure_vars.push (false);
     part_vars.push (0);
     setDecisionVar(v, dvar);
 
@@ -1435,8 +1437,7 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
         assert (from != CRef_Undef);        
         Clause &c = ca[from];
 
-        uint32_t part = c.part ();
-        part_vars [var (p)] = part;
+        part_vars [var (p)] = c.part ();
         
         // -- compute purity
         bool purity = c.pure ();
@@ -1444,7 +1445,7 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
           {
             Var x = var (c[i]);
             assert (reason (x) != CRef_Undef);
-            purity = pure_vars [x] && (part_vars [x] == part);
+            purity = pure_vars [x] && (part_vars [x] == c.part ());
           }
         pure_vars [var (p)] = purity;
       }
