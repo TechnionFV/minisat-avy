@@ -643,7 +643,7 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
       Clause &lc = ca [cls];
       for (int i = 0; i < lc.size (); ++i)
         {
-          assert (level (var (lc [i]]) == 1);
+          assert (level (var (lc [i])) == 1);
           add_tmp.push (lc [i]);
         }
     }
