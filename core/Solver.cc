@@ -444,8 +444,6 @@ CRef Solver::replay ()
   return confl;
 }
 
-/// replays the final proof from the leaves to the empty clause
-/// precondition: Solver::validate() has been ran
 void Solver::interpolate ()
 {
   if (verbosity >= 2) printf ("INTERPOLATING: ");
