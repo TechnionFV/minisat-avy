@@ -546,38 +546,38 @@ void Solver::_interpolate (vec<CRef> &itp)
   for (int i = 0; i < proof.size (); ++i)
     {
       CRef cr = proof [i];
-      Clause &c = ca[cr];
+      Clause *c = ca.lea (cr);
       
       // -- delete clause that was deleted before (except for locked clauses)
-      if (c.mark () == 0 && !locked (c))
+      if (c->mark () == 0 && !locked (*c))
         {
           detachClause (cr);
-          c.mark (1);
+          c->mark (1);
           continue;
         }
       // -- if current clause is not core or already present, continue
-      if (c.core () == 0 || c.mark () == 0) continue;
+      if (c->core () == 0 || c->mark () == 0) continue;
       
-      if (!c.pure ())
+      if (!c->pure ())
         {
           newDecisionLevel ();
-          for (int j = 0; j < c.size (); ++j) enqueue (~c[j]);
+          for (int j = 0; j < c->size (); ++j) enqueue (~(*c)[j]);
           newDecisionLevel ();
           CRef p = propagate ();
           assert (p != CRef_Undef);
           
           // -- if impure part0 clause, purify 
-          if (c.part () == 0 && ca[p].part () == 0)
+          if (c->part () == 0 && ca[p].part () == 0)
             cr = purifyClause (p, cr);
           else // if impure part1 clause, interpolate
             analyzeItp (p, itp);
-          c = ca[cr];
+          c = ca.lea (cr);
           cancelUntil (0);
         }
       
-      if (c.size () <= 1 || value (c[1]) == l_False)
+      if (c->size () <= 1 || value ((*c)[1]) == l_False)
         {
-          uncheckedEnqueue (c[0], cr);
+          uncheckedEnqueue (*c[0], cr);
           confl = propagate ();
           phead = purifyCore (phead, itp);
           if (confl != CRef_Undef)  break;
@@ -585,27 +585,27 @@ void Solver::_interpolate (vec<CRef> &itp)
       else
         {
           attachClause (cr);
-          c.mark (0);
+          c->mark (0);
         }
       
     }
   assert (confl != CRef_Undef);
   
   // -- interpolate the last conflict
-  Clause &conflC = ca[confl];
+  Clause *conflC = ca.lea (confl);
 
   // -- ensure the conflict clause is pure if from part0
-  if (conflC.part () == 0)
+  if (conflC->part () == 0)
     {
       confl = purifyClause (confl);
-      conflC = ca [confl];
+      conflC = ca.lea (confl);
       itp.push (confl);
     }  
   else 
     {
-      for (int i = 0; i < conflC.size (); ++i)
+      for (int i = 0; i < conflC->size (); ++i)
         {
-          Var x = var (conflC[i]);
+          Var x = var (*conflC[i]);
           Clause &r = ca [reason (x)];
 
           if (r.part () == 0) itp.push (reason (x));
@@ -624,24 +624,24 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
   while (true)
     {
       assert (confl != CRef_Undef);
-      Clause &c = ca[confl];
+      Clause *c = ca.lea (confl);
 
       // if part0 clause, purify (if necessary) and add to the interpolant
-      if (c.part () == 0)
+      if (c->part () == 0)
         {
-          if (!c.pure () || !c.learnt ())
+          if (!c->pure () || !c->learnt ())
             {
               confl = purifyClause (confl);
-              c = ca [confl];
+              c = ca.lea (confl);
             }
           assert (confl != CRef_Undef);
           out_itp.push (confl);
           // -- can mark confl as pure part1 at this point
         }
       
-      for (int j = (p == lit_Undef ? 0 : 1); j < c.size (); ++j)
+      for (int j = (p == lit_Undef ? 0 : 1); j < c->size (); ++j)
         {
-          Lit q = c[j];
+          Lit q = *c[j];
           if (!seen [var (q)] && level (var (q)) > 0)
             if (level (var(q)) >= decisionLevel ())
               {
@@ -724,7 +724,7 @@ void Solver::itpTrail ()
                 {
                   pure_seen [y] = 1;
                   dirty = true;
-                  pure_todo.push (c[j]);
+                  pure_todo.push (*c[j]);
                   // part0 impure , resolve with reason
                   CRef rr = reason (y);
                   Clause &r = ca [rr];
@@ -744,26 +744,35 @@ void Solver::itpTrail ()
               pure_todo.clear ();
 
               if (verbosity >= 3) printf ("itpTrail: purify part0 reason\n");
-              cr = ca.alloc (add_tmp, c.learnt ());
-              c = ca[cr];
-              c.core (1);
-              c.mark (0);
-              c.part (0);
-              c.pure (true);
+              cr = ca.alloc (add_tmp, c->learnt ());
+              c = ca.lea (cr);
+              c->core (1);
+              c->mark (0);
+              c->part (0);
+              c->pure (true);
               vardata[x].reason = cr;
               add_tmp.clear ();
             }
           else
-            if (verbosity >= 3) printf ("itpTrail: part0 clause already pure\n");
+            if (verbosity >= 3) 
+              printf ("itpTrail: part0 clause already pure\n");
         }
       else 
         {
-          assert (c.part () == 1);
           if (verbosity >= 3) 
-            printf ("itpTrail: part1 clause: %d, sz:%d\n", cr, c.size ());
-          for (int j = 1; j < c.size (); ++j)
+            printf ("itpTrail: part1 clause: %d, sz:%d, core:%d\n", 
+                    cr, c->size (), c->core ());
+
+          assert (c->part () == 1);
+          assert (c->core ());
+          for (int j = 1; j < c->size (); ++j)
             {
-              Var y = var (c[j]);
+              Var y = var (*c[j]);
+              assert (reason(y) != CRef_Undef);
+              if (!ca [reason (y)].core ())
+                printf ("\nNot in core var: %d reason %d\n", y, reason (y));
+              assert (ca [reason (y)].core ());
+              
               if (part_vars [y] == 0)
                 {
                   assert (shared [y]);
@@ -1188,6 +1197,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
 
     // part==0, i.e., A-clause, only if not in B-mode
     part = inBMode ? 1 : 0;
+
     // -- initialy pure
     purity = true;
     /**
