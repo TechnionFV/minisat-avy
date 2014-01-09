@@ -970,7 +970,12 @@ Var Solver::newVar(bool sign, bool dvar)
     part_vars.push (0);
     setDecisionVar(v, dvar);
 
-    if (v == 200) markCurrentAsA();
+    if (max_a_id < 0 && v >= 10000) 
+      {
+        markCurrentAsA();
+        if (verbosity >= 3) printf ("A variables are <= %d\n", v);
+      }
+    
 
     return v;
 }
