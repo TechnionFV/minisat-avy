@@ -671,49 +671,49 @@ void Solver::itpTrail ()
       Var x = var (trail [i]);
       assert (level (x) == 0);
       CRef cr = reason (x);
-      Clause &c = ca[cr];
+      Clause *c = ca.lea (cr);
       
-      if (!c.core ()) continue;
+      if (!c->core ()) continue;
       
       /** core clause **/
 
       // pure unit literal. it is its own reason
       if (pure_vars [x])
         {
-          if (c.size () >= 1)
+          if (c->size () >= 1)
             {
               if (verbosity >= 3) printf ("Fixing pure unit\n");
               add_tmp.clear ();
-              add_tmp.push (c[0]);
-              cr = ca.alloc (add_tmp, c.learnt ());
-              c = ca[cr];
-              c.pure (true);
-              c.part (part_vars [x]);
-              c.mark (0);
-              c.core (1);
+              add_tmp.push (*c[0]);
+              cr = ca.alloc (add_tmp, c->learnt ());
+              c = ca.lea (cr);
+              c->pure (true);
+              c->part (part_vars [x]);
+              c->mark (0);
+              c->core (1);
               vardata [x].reason = cr;
             }
         }
-      else if (c.part () == 0)
+      else if (c->part () == 0)
         {
           if (verbosity >= 3) 
-            printf ("itpTrail: part0 clause: %d, sz:%d\n", cr, c.size ());
+            printf ("itpTrail: part0 clause: %d, sz:%d\n", cr, c->size ());
 
           add_tmp.clear ();
           pure_todo.clear ();
-          add_tmp.push (c[0]);
+          add_tmp.push (*c[0]);
           bool dirty = false;
           
-          for (int j = 1; j < c.size (); j++)
+          for (int j = 1; j < c->size (); j++)
             {
-              Var y = var (c[j]);
+              Var y = var (*c[j]);
               if (pure_seen [y]) continue;
 
               if (part_vars [y] == 1) 
                 {
                   assert (shared [y]);
                   pure_seen [y] = 1;
-                  add_tmp.push (c[j]);
+                  add_tmp.push (*c[j]);
                 }
               else if (pure_vars [y])
                 {
