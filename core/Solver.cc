@@ -1464,7 +1464,7 @@ void Solver::uncheckedEnqueue(Lit p, CRef from)
 |    Post-conditions:
 |      * the propagation queue is empty, even if there was a conflict.
 |________________________________________________________________________________________________@*/
-CRef Solver::propagate()
+CRef Solver::propagate(bool coreOnly)
 {
     CRef    confl     = CRef_Undef;
     int     num_props = 0;
@@ -1485,6 +1485,15 @@ CRef Solver::propagate()
             // Make sure the false literal is data[1]:
             CRef     cr        = i->cref;
             Clause&  c         = ca[cr];
+            
+            // -- skip non-core clauses
+            if (coreOnly && !c.core ())
+              {
+                *j++ = *i++;
+                continue;
+              }
+            
+
             Lit      false_lit = ~p;
             if (c[0] == false_lit)
                 c[0] = c[1], c[1] = false_lit;
