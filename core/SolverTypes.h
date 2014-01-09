@@ -200,6 +200,13 @@ public:
 
     bool         pure        () const        { return header.pure; }
     void         pure        (uint32_t p)    { header.pure = p; }
+
+    Clause &     operator= (Clause &other)
+      {
+        assert (0);
+        return *this;
+      }
+    
 };
 
 
