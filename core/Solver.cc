@@ -760,8 +760,8 @@ void Solver::itpTrail ()
       else 
         {
           if (verbosity >= 3) 
-            printf ("itpTrail: part1 clause: %d, sz:%d, core:%d\n", 
-                    cr, c->size (), c->core ());
+            printf ("itpTrail: part1 clause: %d, sz:%d, core:%d, pure=%d\n", 
+                    cr, c->size (), c->core (), c->pure ());
 
           assert (c->part () == 1);
           assert (c->core ());
