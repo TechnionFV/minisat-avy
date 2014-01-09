@@ -1008,6 +1008,7 @@ bool Solver::addClause_(vec<Lit>& ps)
           {
             CRef cr = ca.alloc (ps, false);            
             Clause &c = ca[cr];
+            c.pure (1);
             c.part (max_a_id == -1 ? 0 : 1);
 
             clauses.push (cr);
@@ -1026,6 +1027,7 @@ bool Solver::addClause_(vec<Lit>& ps)
 
         // Clause is added, take care of the A,B stuff.
         Clause& c = ca[cr];
+        c.pure (1);
         c.part (max_a_id == -1 ? 0 : 1);
 
         if (c.part () > 0) {
