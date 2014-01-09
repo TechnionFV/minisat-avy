@@ -365,7 +365,7 @@ bool Solver::validLemma (CRef cr)
 CRef Solver::replay ()
 {
   if (verbosity >= 2) printf ("REPLAYING: ");
-  CRef confl = propagate ();
+  CRef confl = propagate (true);
   // -- assume that initial clause database is consistent
   assert (confl == CRef_Undef);
   
@@ -410,7 +410,7 @@ CRef Solver::replay ()
       newDecisionLevel (); // decision level 1
       for (int j = 0; j < c.size (); ++j) enqueue (~c[j]);
       newDecisionLevel (); // decision level 2
-      CRef p = propagate ();
+      CRef p = propagate (true);
       assert (p != CRef_Undef);
       // -- XXX Here can run analyze() to rebuild the resolution
       // -- proof, extract interpolants, etc.
@@ -427,7 +427,7 @@ CRef Solver::replay ()
       if (c.size () <= 1 || value (c[1]) == l_False) 
         {
           uncheckedEnqueue (c[0], cr);
-          confl = propagate ();
+          confl = propagate (true);
           // -- if got a conflict at level 0, bail out
           if (confl != CRef_Undef) break;
 
@@ -448,7 +448,7 @@ CRef Solver::replay ()
 void Solver::interpolate ()
 {
   if (verbosity >= 2) printf ("INTERPOLATING: ");
-  CRef confl = propagate ();
+  CRef confl = propagate (true);
   // -- assume that initial clause database is consistent
   assert (confl == CRef_Undef);
   
@@ -486,20 +486,23 @@ void Solver::interpolate ()
       // -- at least one literal must be undefined
       assert (value (c[0]) == l_Undef);
 
-      newDecisionLevel (); // decision level 1
-      for (int j = 0; j < c.size (); ++j) enqueue (~c[j]);
-      newDecisionLevel (); // decision level 2
-      CRef p = propagate ();
-      assert (p != CRef_Undef);
-      // -- XXX Here can run analyze() to rebuild the resolution
-      // -- proof, extract interpolants, etc.
-      // -- trail at decision level 0 is implied by the database
-      // -- trail at decision level 1 are the decision forced by the clause
-      // -- trail at decision level 2 is derived from level 1
-
-      // undo
-      cancelUntil (0);
-      
+      if (!c.pure ())
+        {
+          if (verbosity >= 3) printf ("interpolate: impure learnt clause\n");
+          newDecisionLevel (); // decision level 1
+          for (int j = 0; j < c.size (); ++j) enqueue (~c[j]);
+          newDecisionLevel (); // decision level 2
+          CRef p = propagate (true);
+          assert (p != CRef_Undef);
+          // -- XXX Here can run analyze() to rebuild the resolution
+          // -- proof, extract interpolants, etc.
+          // -- trail at decision level 0 is implied by the database
+          // -- trail at decision level 1 are the decision forced by the clause
+          // -- trail at decision level 2 is derived from level 1
+          
+          // undo
+          cancelUntil (0);
+        }
       // -- undelete the clause and attach it to the database
       c.mark (0);
       // -- if unit clause, add to trail and propagate
@@ -507,7 +510,7 @@ void Solver::interpolate ()
         {
           assert (c.size () == 1);
           uncheckedEnqueue (c[0], cr);
-          confl = propagate ();
+          confl = propagate (true);
           if (confl == CRef_Undef) itpTrail ();
           // -- if got a conflict at level 0, bail out
           if (confl != CRef_Undef) break;
