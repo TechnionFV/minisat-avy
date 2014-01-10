@@ -45,9 +45,16 @@ static DoubleOption  opt_garbage_frac      (_cat, "gc-frac",     "The fraction o
 static BoolOption    opt_validate          (_cat, "validate",    "Validate UNSAT answers", false);
 
 
+static void printClause (Clause const &c)
+{
+  for (int i = 0; i < c.size (); ++i)
+    printf ("%s%d ", sign (c[i]) ? "-" : "", var (c[i]));
+  printf ("\n");
+}
+
+
 //=================================================================================================
 // Constructor/Destructor:
-
 
 Solver::Solver() :
 
@@ -500,6 +507,23 @@ void Solver::interpolate ()
           // -- trail at decision level 1 are the decision forced by the clause
           // -- trail at decision level 2 is derived from level 1
           
+
+          if (c.part () == 0 && ca[p].part () == 0)
+            {
+              printf ("Got A clause to interpolate\n");
+              assert (0);
+              // rebuild the clause c using purifyReason. 
+              // need to ensure that the new clause is an extension of the old
+              // one.
+            }
+          else
+            {
+              printf ("Got B clause to analyze and interpolate:\n");
+              analyzeItp (p, itp);
+            }
+          
+          
+
           // undo
           cancelUntil (0);
         }
@@ -524,7 +548,29 @@ void Solver::interpolate ()
       printf ("\n");
       fflush (stdout);
     }
- 
+
+  assert (confl != CRef_Undef);
+  Clause &cc = ca[confl];
+  if (verbosity >= 3) printf ("Analyzing empty clause\n");
+  if (cc.part () == 0)
+    {
+      confl = purifyReason (confl);
+      itp.push (confl);
+    }
+  else
+    {
+      for (int i = 0; i < cc.size (); ++i)
+        {
+          Var x = var (cc[i]);
+          if (ca [reason (x)].part () == 0)
+            {
+              if (verbosity >= 3)
+                printf ("ITP CLS (2): %d\n", reason (x));
+              itp.push (reason (x));
+            }
+        }
+    }
+  
   if (confl != CRef_Undef) printf ("Interpolate was successful\n");
 }
 
@@ -615,8 +661,6 @@ void Solver::_interpolate (vec<CRef> &itp)
 
 void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
 {
-  assert (ca[confl].part () == 1 && !ca[confl].pure ());
-  
   Lit p = lit_Undef;
   int pathC = 0;
   int index = trail.size () - 1;
@@ -629,12 +673,23 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
       // if part0 clause, purify (if necessary) and add to the interpolant
       if (c->part () == 0)
         {
-          if (!c->pure () || !c->learnt ())
+          if (!c->pure ())
             {
-              confl = purifyClause (confl);
+              if (verbosity >= 4)
+                {
+                  printf ("Purifying in analyzeItp: %d\n", confl);
+                  printClause (*c);
+                }
+              confl = purifyReason (confl);
               c = ca.lea (confl);
+              if (verbosity >= 4)
+                {
+                  printf ("After pure: %d: ", confl);
+                  printClause (*c);
+                }
             }
           assert (confl != CRef_Undef);
+          if (verbosity >= 3) printf ("ITP CLS (1): %d\n", confl);
           out_itp.push (confl);
           // -- can mark confl as pure part1 at this point
         }
@@ -827,6 +882,118 @@ int Solver::purifyCore (int phead, vec<CRef> &out_itp)
             }
         }
     }
+}
+
+CRef Solver::purifyReason (CRef rr)
+{
+  assert (rr != CRef_Undef);
+  Clause &rc = ca[rr];
+  
+  assert (rc.size () > 0);
+  assert (value (rc[0]) == l_True || value (rc[0]) == l_False);
+  
+  bool dirty = false;
+  
+  add_tmp.clear ();
+  pure_todo.clear ();
+  
+  CRef confl = rr;
+  Lit p = value (rc[0]) == l_True ? rc [0] : lit_Undef;
+  if (p != lit_Undef) add_tmp.push (rc[0]);
+
+  if (p == lit_Undef) printf ("Purifying conflict\n");
+
+  int index = trail.size () - 1;
+  int pathC = 0;
+  bool purity = true;
+  
+  while (true)
+    {
+      assert (confl != CRef_Undef);
+      Clause &c = ca[confl];
+      if (verbosity >= 4)
+        {
+          printf ("Purify Reason Processing: part %d: ", c.part ());
+          printClause (c);
+        }
+      
+      purity = purity && c.pure () && c.part () == rc.part ();
+      for (int i = (p == lit_Undef ? 0 : 1); purity && i < c.size (); ++i)
+        {
+          Lit q = c[i];
+          Var x = var (q);
+          if (pure_seen [x]) continue;
+          
+          pure_seen [x] = 1;
+          if (level (x) == 0) 
+            {
+              dirty = true;
+              pure_todo.push (q);
+            }
+          else if (level (x) == 1) add_tmp.push (q);
+          else
+            {
+              assert (level (x) == 2);
+              dirty = true;
+              pathC++;
+            }
+        }
+      if (!purity) 
+        {
+          assert (value (~p) == l_False);
+          add_tmp.push (~p);
+          pure_seen [var (p)] = 1;
+          purity = true;
+        }
+      
+      if (pathC <= 0) break;
+      while (!pure_seen [var (trail [index--])]);
+      
+      p = trail [index + 1];
+      confl = reason (var (p));
+      pure_seen [var (p)] = 0;
+      pathC--;
+    }
+  
+  for (int i = 0; i < pure_todo.size (); ++i)
+    pure_seen [var (pure_todo [i])] = 0;
+  
+  // -- process level 0 literals
+  for (int i = 0; i < pure_todo.size (); ++i)
+    {
+      Var x = var (pure_todo [i]);
+      if (pure_seen [x]) continue;
+
+      pure_seen [x] = 1;
+      if (pure_vars [x] && part_vars [x] == rc.part ()) continue;
+      else if (shared [x] && part_vars [x] != rc.part ()) 
+        add_tmp.push (pure_todo [i]);
+      else // resolve with shared reason of x
+        {
+          CRef xcr = reason (x);
+          assert (xcr != CRef_Undef);
+          Clause &xc = ca[xcr];
+          purity = purity && xc.pure () && xc.part () == rc.part ();
+          for (int j = 1; j < xc.size (); j++)
+            if (!pure_seen [var (xc [j])]) 
+              {
+                pure_seen [var (xc [j])] = 1;
+                add_tmp.push (xc [j]);
+              }
+        } 
+    }
+  for (int i = 0; i < add_tmp.size (); ++i) 
+    pure_seen [var (add_tmp [i])] = 0;
+  for (int i = 0; i < pure_todo.size (); ++i)
+    pure_seen [var (pure_todo [i])] = 0;
+  
+  if (!dirty) return rr;
+  
+  CRef res = ca.alloc (add_tmp, true);
+  ca [res].pure (purity);
+  ca [res].part (rc.part ());
+  ca [res].mark (1);
+  return res;
 }
 
 CRef Solver::purifyClause (CRef confl, CRef cls)
