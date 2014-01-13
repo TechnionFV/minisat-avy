@@ -511,7 +511,7 @@ void Solver::interpolate ()
           if (c.part () == 0 && ca[p].part () == 0)
             {
               if (verbosity >= 3) printf ("Got A clause to interpolate\n");
-              cr = purifyReason (p, cr);
+              cr = purifyClause (p, cr);
               // -- undelete c, it is virtually replaced by ca[cr]
               c.mark (0);
               if (verbosity >= 4)
@@ -565,7 +565,7 @@ void Solver::interpolate ()
   if (verbosity >= 3) printf ("Analyzing empty clause\n");
   if (cc.part () == 0)
     {
-      confl = purifyReason (confl);
+      confl = purifyClause (confl);
       itp.push (confl);
     }
   else
@@ -586,89 +586,6 @@ void Solver::interpolate ()
 }
 
 
-
-void Solver::_interpolate (vec<CRef> &itp)
-{
-  assert (validate);
-  // -- purification head
-  int phead = 0;
-
-  if (proof.size () == 0) return;
-
-  CRef confl = propagate ();
-  assert (confl == CRef_Undef);
-  phead = purifyCore (phead, itp);
-  
-
-  for (int i = 0; i < proof.size (); ++i)
-    {
-      CRef cr = proof [i];
-      Clause *c = ca.lea (cr);
-      
-      // -- delete clause that was deleted before (except for locked clauses)
-      if (c->mark () == 0 && !locked (*c))
-        {
-          detachClause (cr);
-          c->mark (1);
-          continue;
-        }
-      // -- if current clause is not core or already present, continue
-      if (c->core () == 0 || c->mark () == 0) continue;
-      
-      if (!c->pure ())
-        {
-          newDecisionLevel ();
-          for (int j = 0; j < c->size (); ++j) enqueue (~(*c)[j]);
-          newDecisionLevel ();
-          CRef p = propagate ();
-          assert (p != CRef_Undef);
-          
-          // -- if impure part0 clause, purify 
-          if (c->part () == 0 && ca[p].part () == 0)
-            cr = purifyClause (p, cr);
-          else // if impure part1 clause, interpolate
-            analyzeItp (p, itp);
-          c = ca.lea (cr);
-          cancelUntil (0);
-        }
-      
-      if (c->size () <= 1 || value ((*c)[1]) == l_False)
-        {
-          uncheckedEnqueue (*c[0], cr);
-          confl = propagate ();
-          phead = purifyCore (phead, itp);
-          if (confl != CRef_Undef)  break;
-        }   
-      else
-        {
-          attachClause (cr);
-          c->mark (0);
-        }
-      
-    }
-  assert (confl != CRef_Undef);
-  
-  // -- interpolate the last conflict
-  Clause *conflC = ca.lea (confl);
-
-  // -- ensure the conflict clause is pure if from part0
-  if (conflC->part () == 0)
-    {
-      confl = purifyClause (confl);
-      conflC = ca.lea (confl);
-      itp.push (confl);
-    }  
-  else 
-    {
-      for (int i = 0; i < conflC->size (); ++i)
-        {
-          Var x = var (*conflC[i]);
-          Clause &r = ca [reason (x)];
-
-          if (r.part () == 0) itp.push (reason (x));
-        }
-    }  
-}
 
 void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
 {
@@ -691,7 +608,7 @@ void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
                   printf ("Purifying in analyzeItp: %d\n", confl);
                   printClause (*c);
                 }
-              confl = purifyReason (confl);
+              confl = purifyClause (confl);
               c = ca.lea (confl);
               if (verbosity >= 4)
                 {
@@ -853,49 +770,7 @@ void Solver::itpTrail ()
   phead = trail.size ();
 }
 
-int Solver::purifyCore (int phead, vec<CRef> &out_itp)
-{
-  assert (phead <= trail.size ());
-  if (phead >= trail.size ()) return phead;
-  
-  for (int i = phead; i < trail.size (); ++i)
-    {
-      Var x = var (trail [i]);
-      assert (level (x) == 0);
-      CRef cr = reason (x);
-      Clause &c = ca [cr];
-
-      if (!c.core ()) continue;
-
-      
-      // -- part0 clause
-      if (c.part () == 0)
-        {
-          assert (c.pure ());
-          // -- purify even pure clauses to remove local part0 variables
-          vardata[x].reason = purifyClause (cr);
-          assert (reason (x) != CRef_Undef);
-        }
-      // -- part1 clause (impure)
-      else if (c.part () == 1 && !pure_vars [x])
-        {
-          // -- find contribution of part0, and log it as part of an
-          // -- interpolant
-          for (int j = 1; j < c.size (); ++j)
-            {
-              CRef rr = reason (var (c[j]));
-              Clause &r = ca [ rr ];
-              if (r.part () == 0) 
-                { 
-                  assert (r.pure ()); 
-                  out_itp.push (rr);
-                }
-            }
-        }
-    }
-}
-
-CRef Solver::purifyReason (CRef rr, CRef cls)
+CRef Solver::purifyClause (CRef rr, CRef cls)
 {
   assert (rr != CRef_Undef);
   Clause &rc = ca[rr];
@@ -1040,131 +915,6 @@ CRef Solver::purifyReason (CRef rr, CRef cls)
   return res;
 }
 
-CRef Solver::purifyClause (CRef confl, CRef cls)
-{
-  // -- true indicates that a new clause must be created
-  bool dirty = false;
-  add_tmp.clear ();
-  pure_todo.clear ();
-  
-  Clause &cc = ca[confl];
-  
-  if (cls != CRef_Undef)
-    {
-      // -- the following code ensures that cls will be a subsequence
-      // -- of the pure clause created by this method
-
-
-      Clause &lc = ca [cls];
-      for (int i = 0; i < lc.size (); ++i)
-        {
-          assert (level (var (lc [i])) == 1);
-          add_tmp.push (lc [i]);
-        }
-    }
-
-  Lit p = lit_Undef;
-  int index = trail.size () - 1;
-  int pathC = 0;
-  // -- purity of the clause. Assume true initially
-  bool purity = true;
-  do
-    {
-      assert (confl != CRef_Undef);
-      Clause &c = ca [confl];
-      purity = purity && c.pure () && c.part () == cc.part ();
-      for (int i = (p == lit_Undef ? 0 : 1); purity && i < c.size (); ++i)
-        {
-          Var x = var (c[i]);
-          if (pure_seen [x]) continue;
-
-          pure_seen [x] = 1;
-          if (level (x) == 0) pure_todo.push (c[i]);
-          else if (level (x) == 1) 
-            { if (cls == CRef_Undef) add_tmp.push (c [i]); }
-          else 
-            {
-              assert (level (x) == 2);
-              pathC++;
-              pure_seen [x] = 1;
-            }
-        }
-
-      // -- do not allow impure resolutions
-      if (!purity)
-        {
-          purity = true;
-          assert (value (~p) == l_False);
-          add_tmp.push (~p);
-        }
-      
-      if (pathC <= 0) break;
-      while (!pure_seen [var (trail [index--])]);
-      
-      p = trail [index + 1];
-      confl = reason (var (p));
-      pure_seen [var(p)] = 0;
-      pathC--;
-    }
-  while (true);
-
-#ifndef NDEBUG
-  // -- check that we got the original lemma
-  if (cls != CRef_Undef)
-    {
-      Clause &lc = ca [cls];
-      for (int i = 0; i < lc.size (); ++i)
-        assert (pure_seen [var (lc [i])]);
-    }
-#endif
-
-  // -- clear pure_seen
-  for (int i = 0; i < pure_todo.size (); ++i) 
-    pure_seen [var (pure_todo [i])] = 0;
-  
-  // -- process all level 0 literals
-  for (int i = 0; i < pure_todo.size (); ++i)
-    {
-      Var x = var (pure_todo [i]);
-      if (pure_seen [x]) continue;
-
-      pure_seen [x] = 1;
-      if (pure_vars [x] && part_vars [x] == cc.part ()) continue;
-      else if (shared [x] && part_vars [x] != cc.part ()) 
-        {
-          dirty = true;
-          add_tmp.push (pure_todo [i]);
-        }
-      else // resolve with shared reason of x
-        {
-          CRef xcr = reason (x);
-          assert (xcr != CRef_Undef);
-          Clause &xc = ca[xcr];
-          purity = purity && xc.pure () && xc.part () == cc.part ();
-          for (int j = 1; j < xc.size (); j++)
-            if (!pure_seen [var (xc [j])]) 
-              {
-                dirty = true;
-                pure_seen [var (xc [j])] = 1;
-                add_tmp.push (xc [j]);
-              }
-        } 
-    }
-  for (int i = 0; i < add_tmp.size (); ++i) 
-    pure_seen [var (add_tmp [i])] = 0;
-  for (int i = 0; i < pure_todo.size (); ++i)
-    pure_seen [var (pure_todo [i])] = 0;
-
-  if (!dirty) return cls != CRef_Undef ? cls : confl;
-  
-  CRef res = ca.alloc (add_tmp, true);
-  ca [res].pure (purity);
-  ca [res].part (cc.part ());
-  // -- mark as deleted so that the caller can decide to reattach and
-  // -- resurect the purified clause
-  ca [res].mark (1);
-  return res;
-}
 
 //=================================================================================================
 // Minor methods:

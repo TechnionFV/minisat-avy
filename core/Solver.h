@@ -67,11 +67,8 @@ public:
     bool    validLemma   (CRef cr);
     CRef    replay ();
     void    interpolate ();
-    void    _interpolate  (vec<CRef> &itp);
-    CRef    purifyClause (CRef confl, CRef cls = CRef_Undef);
-    CRef    purifyReason (CRef rr, CRef cls = CRef_Undef);
+    CRef    purifyClause (CRef rr, CRef cls = CRef_Undef);
     void    analyzeItp   (CRef confl, vec<CRef> &itp);
-    int     purifyCore   (int phead, vec<CRef> &out_itp);
     void    itpTrail ();
     
     bool    markCore (Var x) 
