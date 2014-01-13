@@ -412,7 +412,11 @@ inline void     Solver::toDimacs     (const char* file, Lit p){ vec<Lit> as; as.
 inline void     Solver::toDimacs     (const char* file, Lit p, Lit q){ vec<Lit> as; as.push(p); as.push(q); toDimacs(file, as); }
 inline void     Solver::toDimacs     (const char* file, Lit p, Lit q, Lit r){ vec<Lit> as; as.push(p); as.push(q); as.push(r); toDimacs(file, as); }
 
-inline void     Solver::markCurrentAsA      ()      { max_a_id = nVars() - 1; }
+inline void     Solver::markCurrentAsA      ()      
+{ 
+  max_a_id = nVars() - 1; 
+  if (verbosity >= 2) printf ("Last A variable: %d\n", max_a_id);
+}
 inline bool     Solver::isLocalA            (Var v) { return ((toInt(v) <= max_a_id) && (shared[v] == false));}
 inline Var      Solver::last_decision_var   ()      { return var(trail[trail_lim.last()]); }
 

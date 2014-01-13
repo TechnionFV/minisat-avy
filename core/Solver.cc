@@ -1146,11 +1146,11 @@ Var Solver::newVar(bool sign, bool dvar)
     part_vars.push (0);
     setDecisionVar(v, dvar);
 
-    if (max_a_id < 0 && v >= 10000) 
-      {
-        markCurrentAsA();
-        if (verbosity >= 3) printf ("A variables are <= %d\n", v);
-      }
+    // if (max_a_id < 0 && v >= 10000) 
+    //   {
+    //     markCurrentAsA();
+    //     if (verbosity >= 3) printf ("A variables are <= %d\n", v);
+    //   }
     
 
     return v;
