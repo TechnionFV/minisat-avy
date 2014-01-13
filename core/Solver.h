@@ -69,7 +69,7 @@ public:
     void    interpolate ();
     void    _interpolate  (vec<CRef> &itp);
     CRef    purifyClause (CRef confl, CRef cls = CRef_Undef);
-    CRef    purifyReason (CRef rr);
+    CRef    purifyReason (CRef rr, CRef cls = CRef_Undef);
     void    analyzeItp   (CRef confl, vec<CRef> &itp);
     int     purifyCore   (int phead, vec<CRef> &out_itp);
     void    itpTrail ();

@@ -510,30 +510,41 @@ void Solver::interpolate ()
 
           if (c.part () == 0 && ca[p].part () == 0)
             {
-              printf ("Got A clause to interpolate\n");
-              assert (0);
-              // rebuild the clause c using purifyReason. 
-              // need to ensure that the new clause is an extension of the old
-              // one.
+              if (verbosity >= 3) printf ("Got A clause to interpolate\n");
+              cr = purifyReason (p, cr);
+              // -- undelete c, it is virtually replaced by ca[cr]
+              c.mark (0);
+              if (verbosity >= 4)
+                {
+                  printClause (c);
+                  printf ("Interpolated into\n");
+                  printClause (ca [cr]);
+                }
             }
           else
             {
               printf ("Got B clause to analyze and interpolate:\n");
               analyzeItp (p, itp);
             }
-          
-          
-
           // undo
           cancelUntil (0);
         }
+
+      // cr may have changed, so we get a new reference to it
+      // from this point on, 'c' is invalid and 'nc' should be used instead
+      Clause &nc = ca [cr];
       // -- undelete the clause and attach it to the database
-      c.mark (0);
+      nc.mark (0);
       // -- if unit clause, add to trail and propagate
-      if (c.size () <= 1 || value (c[1]) == l_False) 
+      if (nc.size () <= 1 || value (nc[1]) == l_False) 
         {
-          assert (c.size () == 1);
-          uncheckedEnqueue (c[0], cr);
+          //assert (nc.size () == 1 && "Remove this assert");
+#ifndef NDEBUG
+          if (nc.size () > 1)
+            for (int i = 1; i < nc.size (); ++i)
+              assert (value (nc[i]) == l_False);
+#endif
+          uncheckedEnqueue (nc[0], cr);
           confl = propagate (true);
           if (confl == CRef_Undef) itpTrail ();
           // -- if got a conflict at level 0, bail out
@@ -884,7 +895,7 @@ int Solver::purifyCore (int phead, vec<CRef> &out_itp)
     }
 }
 
-CRef Solver::purifyReason (CRef rr)
+CRef Solver::purifyReason (CRef rr, CRef cls)
 {
   assert (rr != CRef_Undef);
   Clause &rc = ca[rr];
@@ -896,10 +907,30 @@ CRef Solver::purifyReason (CRef rr)
   
   add_tmp.clear ();
   pure_todo.clear ();
+
+  int cls_cnt = 0;
+  if (cls != CRef_Undef)
+    {
+      Clause &lc = ca[cls];
+      cls_cnt = lc.size ();
+      for (int i = 0; i < lc.size (); ++i)
+        {
+          assert (level (var (lc [i])) == 1);
+          add_tmp.push (lc [i]);
+        }
+    }
   
+
   CRef confl = rr;
   Lit p = value (rc[0]) == l_True ? rc [0] : lit_Undef;
-  if (p != lit_Undef) add_tmp.push (rc[0]);
+  if (p != lit_Undef) 
+    {
+      if (cls == CRef_Undef)
+        add_tmp.push (rc[0]);
+      else 
+        cls_cnt--;
+    }
+  
 
   if (p == lit_Undef) printf ("Purifying conflict\n");
 
@@ -930,7 +961,13 @@ CRef Solver::purifyReason (CRef rr)
               dirty = true;
               pure_todo.push (q);
             }
-          else if (level (x) == 1) add_tmp.push (q);
+          else if (level (x) == 1) 
+            {
+              if (cls == CRef_Undef)
+                add_tmp.push (q);
+              else
+                cls_cnt--;
+            }
           else
             {
               assert (level (x) == 2);
@@ -955,12 +992,14 @@ CRef Solver::purifyReason (CRef rr)
       pathC--;
     }
   
+  assert (cls_cnt == 0 && "Missed some original literals");
   for (int i = 0; i < pure_todo.size (); ++i)
     pure_seen [var (pure_todo [i])] = 0;
   
   // -- process level 0 literals
   for (int i = 0; i < pure_todo.size (); ++i)
     {
+      assert (value (pure_todo [i]) == l_False);
       Var x = var (pure_todo [i]);
       if (pure_seen [x]) continue;
 
@@ -978,6 +1017,7 @@ CRef Solver::purifyReason (CRef rr)
             if (!pure_seen [var (xc [j])]) 
               {
                 pure_seen [var (xc [j])] = 1;
+                assert (value (xc[j]) == l_False);
                 add_tmp.push (xc [j]);
               }
         } 
@@ -993,6 +1033,10 @@ CRef Solver::purifyReason (CRef rr)
   ca [res].pure (purity);
   ca [res].part (rc.part ());
   ca [res].mark (1);
+
+  if (cls != CRef_Undef)
+    ca [res].core (ca [cls].core ());
+  
   return res;
 }
 
@@ -1009,6 +1053,8 @@ CRef Solver::purifyClause (CRef confl, CRef cls)
     {
       // -- the following code ensures that cls will be a subsequence
       // -- of the pure clause created by this method
+
+
       Clause &lc = ca [cls];
       for (int i = 0; i < lc.size (); ++i)
         {
