@@ -719,10 +719,10 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
               {
                 for (; pathA > 0 && index >= 0; index--)
                   {
-                    if (seen [index] &&
+                    if (seen [var (trail [index])] &&
                         partInfo [var (trail[index])].max () < last_dec_part)
                       {
-                        seen [index] = 0;
+                        seen [var (trail [index])] = 0;
                         pathA--;
                       }
                   }
@@ -734,6 +734,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
                 // -- jump one level up
                 out_btlevel = decisionLevel () - 1;
                 
+#ifndef NDEBUG
+                for (int i = 0; i < nVars (); ++i) assert (seen [i] == 0);
+#endif
                 // bail out, nothing learned, everything reset
                 return;
               }
@@ -794,6 +797,9 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     }
 
     for (int j = 0; j < analyze_toclear.size(); j++) seen[var(analyze_toclear[j])] = 0;    // ('seen[]' is now cleared)
+#ifndef NDEBUG
+    for (int i = 0; i < nVars (); ++i) assert (!seen [i]);
+#endif
 }
 
 
@@ -1093,6 +1099,14 @@ lbool Solver::search(int nof_conflicts)
 
             learnt_clause.clear();
             analyze(confl, learnt_clause, backtrack_level, part);
+            
+            if (learnt_clause.size () == 0 && verbosity >= 3)
+              {
+                Var y = var (trail[trail_lim.last ()]);
+                printf ("Bad decision on variable: %d with part (%d, %d)\n", 
+                        y, partInfo [y].min (), partInfo[y].max ());
+              }
+
             cancelUntil(backtrack_level);
 
             if (learnt_clause.size () == 0)
@@ -1102,11 +1116,7 @@ lbool Solver::search(int nof_conflicts)
                 // -- again based on new activity for the variables
                 assert (log_proof);
                 // do not count as conflict
-                conflicts--; conflictC--;
-
-                if (verbosity >= 2)
-                  printf ("Bad decision on variable: %d\n", 
-                          var (trail[trail_lim.last ()]));
+                conflicts--; conflictC--;                
               }
             else if (learnt_clause.size() == 1){
               if (log_proof)
@@ -1181,6 +1191,13 @@ lbool Solver::search(int nof_conflicts)
                 decisions++;
                 next = pickBranchLit();
 
+                if (verbosity >= 3)
+                {
+                  Var y = var (next);
+                  printf ("Decision: %d with part (%d, %d)\n",
+                          y, partInfo [y].min (), partInfo [y].max ());
+                }
+
                 if (next == lit_Undef)
                     // Model found:
                     return l_True;
@@ -1188,7 +1205,7 @@ lbool Solver::search(int nof_conflicts)
 
             // Increase decision level and enqueue 'next'
             newDecisionLevel();
-            uncheckedEnqueue(next);
+            uncheckedEnqueue(next);            
         }
     }
 }
