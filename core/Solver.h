@@ -179,6 +179,22 @@ protected:
         VarOrderLt(const vec<double>&  act) : activity(act) { }
     };
 
+    struct SmsVarOrderLt {
+      const vec<double>&  activity;
+      const vec<Range> &var_part;
+      bool operator () (Var x, Var y) const 
+      { 
+        // -- variables in a partition are ordered by activity
+        if (var_part [x].max () == var_part[y].max ()) return activity[x] > activity[y]; 
+        // -- variables between partitions are ordered such that
+        // -- largest partition is decided first
+        return var_part [x].max () > var_part [y].max ();
+      }
+      SmsVarOrderLt(const vec<double>&  act, const vec<Range> &part) : 
+        activity(act), var_part(part) { }
+    };
+    
+
     // Solver state:
     //
     bool                ok;               // If FALSE, the constraints are already unsatisfiable. No part of the solver state may be used!
@@ -201,7 +217,7 @@ protected:
     int                 simpDB_assigns;   // Number of top-level assignments since last execution of 'simplify()'.
     int64_t             simpDB_props;     // Remaining number of propagations that must be made before next execution of 'simplify()'.
     vec<Lit>            assumptions;      // Current set of assumptions provided to solve by the user.
-    Heap<VarOrderLt>    order_heap;       // A priority queue of variables ordered with respect to the variable activity.
+    Heap<SmsVarOrderLt>  order_heap;       // A priority queue of variables ordered with respect to the variable activity.
     double              progress_estimate;// Set by 'search()'.
     bool                remove_satisfied; // Indicates whether possibly inefficient linear scan for satisfied clauses should be performed in 'simplify'.
 
