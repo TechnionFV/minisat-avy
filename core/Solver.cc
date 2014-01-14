@@ -600,8 +600,13 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
                      Range &part)
 {
     int pathC = 0;
+    int pathA = 0;
     Lit p     = lit_Undef;
 
+    // -- last decision
+    Var last_dec = var (trail [trail_lim.last ()]);
+    int last_dec_part = partInfo [last_dec].max ();
+    
     // Generate conflict clause:
     //
     out_learnt.push();      // (leave room for the asserting literal)
@@ -628,6 +633,8 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
                   seen[var(q)] = 1;
                   if (level(var(q)) >= decisionLevel())
                     pathC++;
+                  else if (log_proof && partInfo [var (q)].max () < last_dec_part)
+                    pathA++;
                   else
                     out_learnt.push(q);
                 }
@@ -650,6 +657,65 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     }while (pathC > 0);
     out_learnt[0] = ~p;
 
+    // -- process A-queue
+    if (pathA > 0)
+      {
+        // A-queue is non-empty only in log_proof mode
+        assert (log_proof);
+        // -- reset p and confl
+        p = lit_Undef;
+        confl = CRef_Undef;
+
+        do
+          {
+            if (p != lit_Undef)
+              {
+                assert (confl != CRef_Undef);
+                Clause& c = ca[confl];
+
+                part.join (c.part ());
+                if (c.learnt())
+                  claBumpActivity(c);
+
+                for (int j = 1; j < c.size (); j++) {
+                  Lit q = c[j];
+                  
+                  if (!seen[var(q)]) {
+                    if (level(var(q)) > 0)
+                      {
+                        varBumpActivity (var(q));
+                        seen[var(q)] = 1;
+                        /* A_LOCAL goes onto queue */
+                        if (partInfo [var (q)].max () < last_dec_part)
+                          pathA++;
+                        else
+                          /* Shared goes into learned clause */
+                          out_learnt.push (q);
+                      }
+                    else
+                      part.join (trail_part [var (q)]);
+                  }
+                }
+              }
+            
+            if (pathA <= 0) 
+              {
+                p = lit_Undef;
+                break;
+              }
+            
+            while (!seen [var (trail [index])] ||
+                   partInfo [var (trail[index])].max () >= last_dec_part) 
+              index--;
+            p = trail [index--];
+            confl = reason (var (p));
+            assert (confl != CRef_Undef);
+            seen [var (p)] = 0;
+            pathA--;
+          } while (true);
+        
+      }
+    
     // Simplify conflict clause:
     //
     int i, j;
