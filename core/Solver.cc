@@ -90,7 +90,8 @@ Solver::Solver() :
   , qhead              (0)
   , simpDB_assigns     (-1)
   , simpDB_props       (0)
-  , order_heap         (SmsVarOrderLt(activity, partInfo))
+  //, order_heap         (SmsVarOrderLt(activity, partInfo))
+  , order_heap         (VarOrderLt(activity))
   , progress_estimate  (0)
   , remove_satisfied   (true)
 
@@ -709,11 +710,34 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
               index--;
             p = trail [index--];
             confl = reason (var (p));
-            assert (confl != CRef_Undef);
+            //assert (confl != CRef_Undef);            
             seen [var (p)] = 0;
             pathA--;
-          } while (true);
-        
+
+            // -- bail out
+            if (confl == CRef_Undef)
+              {
+                for (; pathA > 0 && index >= 0; index--)
+                  {
+                    if (seen [index] &&
+                        partInfo [var (trail[index])].max () < last_dec_part)
+                      {
+                        seen [index] = 0;
+                        pathA--;
+                      }
+                  }
+                for (int i = 0; i < out_learnt.size (); i++)
+                  seen [var (out_learnt [i])] = 0;
+                // seen[] is now cleared
+
+                out_learnt.clear ();
+                // -- jump one level up
+                out_btlevel = decisionLevel () - 1;
+                
+                // bail out, nothing learned, everything reset
+                return;
+              }
+          } while (true); 
       }
     
     // Simplify conflict clause:
@@ -1071,7 +1095,20 @@ lbool Solver::search(int nof_conflicts)
             analyze(confl, learnt_clause, backtrack_level, part);
             cancelUntil(backtrack_level);
 
-            if (learnt_clause.size() == 1){
+            if (learnt_clause.size () == 0)
+              {
+                // -- only possible in proof mode indicates that
+                // -- learning failed and should make the decision
+                // -- again based on new activity for the variables
+                assert (log_proof);
+                // do not count as conflict
+                conflicts--; conflictC--;
+
+                if (verbosity >= 2)
+                  printf ("Bad decision on variable: %d\n", 
+                          var (trail[trail_lim.last ()]));
+              }
+            else if (learnt_clause.size() == 1){
               if (log_proof)
                 {
                   // Need to log learned unit clauses in the proof
