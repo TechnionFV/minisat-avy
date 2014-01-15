@@ -512,6 +512,7 @@ void Solver::interpolate ()
   if (cc.part ().max () <= 1)
     {
       confl = purifyClause (confl);
+      if (verbosity >= 3) printf ("ITP CLS (3): %d\n", confl);
       itp.push (confl);
     }
   else
@@ -653,9 +654,8 @@ void Solver::itpTrail ()
               if (ca [reason (y)].part ().max () <= 1)
                 {
                   assert (!partInfo [y].singleton ());
+                  if (verbosity >= 3) printf ("ITP CLS (4): %d\n", reason (y));
                   itp.push (reason (y));
-                  if (verbosity >= 3)
-                    printf ("itpTrail: got interpolant: %d\n", reason (y));
                 }
             }    
         }
