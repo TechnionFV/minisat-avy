@@ -80,6 +80,10 @@ public:
 
     bool    proofLogging () { return log_proof;}
     void    proofLogging (bool v) { log_proof = v;}
+
+    // Interpolation
+    void interpolate ();
+    
     
     // Variable mode:
     // 
@@ -201,6 +205,7 @@ protected:
     vec<CRef>           clauses;          // List of problem clauses.
     vec<CRef>           learnts;          // List of learnt clauses.
     vec<CRef>           proof;            // Clausal proof
+    vec<CRef>           itp;              // An interpolant
     vec<Range>          trail_part;       // Partition of variables on the trail
     double              cla_inc;          // Amount to bump next clause with.
     vec<double>         activity;         // A heuristic measurement of the activity of a variable.
@@ -214,6 +219,7 @@ protected:
     vec<int>            trail_lim;        // Separator indices for different decision levels in 'trail'.
     vec<VarData>        vardata;          // Stores reason and level for each variable.
     int                 qhead;            // Head of queue (as index into the trail -- no more explicit propagation queue in MiniSat).
+    int                 phead;
     int                 simpDB_assigns;   // Number of top-level assignments since last execution of 'simplify()'.
     int64_t             simpDB_props;     // Remaining number of propagations that must be made before next execution of 'simplify()'.
     vec<Lit>            assumptions;      // Current set of assumptions provided to solve by the user.
@@ -230,6 +236,9 @@ protected:
     vec<Lit>            analyze_stack;
     vec<Lit>            analyze_toclear;
     vec<Lit>            add_tmp;
+
+    vec<char>           pure_seen;
+    vec<Lit>            pure_todo;
 
     double              max_learnts;
     double              learntsize_adjust_confl;
@@ -265,6 +274,10 @@ protected:
     void     rebuildOrderHeap ();
 
     bool     validateLemma (CRef c);
+    void analyzeItp (CRef confl, vec<CRef> &out_itp);
+    void itpTrail ();
+    CRef purifyClause (CRef rr, CRef cls = CRef_Undef);
+
     // Maintaining Variable/Clause activity:
     //
     void     varDecayActivity ();                      // Decay all variables with the specified factor. Implemented by increasing the 'bump' value instead.

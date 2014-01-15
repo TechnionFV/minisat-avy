@@ -28,6 +28,14 @@ using namespace Minisat;
 //=================================================================================================
 // Options:
 
+#ifndef NDEBUG
+static void printClause (Clause const &c)
+{
+  for (int i = 0; i < c.size (); ++i)
+    printf ("%s%d ", sign (c[i]) ? "-" : "", var (c[i]));
+  printf ("\n");
+}
+#endif 
 
 static const char* _cat = "CORE";
 
@@ -88,6 +96,7 @@ Solver::Solver() :
   , var_inc            (1)
   , watches            (WatcherDeleted(ca))
   , qhead              (0)
+  , phead              (0)
   , simpDB_assigns     (-1)
   , simpDB_props       (0)
   //, order_heap         (SmsVarOrderLt(activity, partInfo))
@@ -116,7 +125,6 @@ bool Solver::validate ()
   assert (log_proof);
   assert (!ok);
   assert (proof.size () > 0);
-
 
   // -- final conflict clause is in the core
   Clause &last = ca [proof.last ()];
@@ -175,6 +183,7 @@ bool Solver::validate ()
 
               CRef r = reason (x);
               assert (r != CRef_Undef);
+
               // -- mark literals of core clause as core
               if (ca [r].core ())
                 {
@@ -217,10 +226,12 @@ bool Solver::validate ()
   if (verbosity >= 2) printf ("\n");
 
   // find core clauses in the rest of the trail
-  for (int i = trail.size () - 1; i <= 0; --i)
+  for (int i = trail.size () - 1; i >= 0; --i)
     {
       assert (reason (var (trail [i])) != CRef_Undef);
       Clause &c = ca [reason (var (trail [i]))];
+      
+      
       // -- if c is core, mark all clauses it depends as core
       if (c.core () == 1)
         for (int j = 1; j < c.size (); ++j)
@@ -228,6 +239,7 @@ bool Solver::validate ()
             Var x = var (c[j]);
             ca[reason (x)].core (1);
           }
+
       
     }
 
@@ -261,6 +273,7 @@ bool Solver::validateLemma (CRef cr)
     }
   Clause &conflC = ca [confl];
   conflC.core (1);
+
   for (int i = 0; i < conflC.size (); ++i)
     {
       Var x = var (conflC [i]);
@@ -378,6 +391,490 @@ void Solver::replay ()
   if (verbosity >= 1 && confl != CRef_Undef) printf ("Replay SUCCESS\n");
 }
 
+void Solver::interpolate ()
+{
+  if (verbosity >= 2) printf ("INTERPOLATING: ");
+  assert (log_proof);
+  assert (proof.size () > 0);
+
+  CRef confl = propagate (true);
+  // -- assume that initial clause database is consistent
+  assert (confl == CRef_Undef);
+  
+  itpTrail ();
+
+  for (int i = 0; i < proof.size (); ++i)
+    {
+      if (verbosity >= 2) fflush (stdout);
+      
+      CRef cr = proof [i];
+      assert (cr != CRef_Undef);
+      Clause &c = ca [cr];
+
+      // -- delete clause that was deleted before (except for locked clauses)
+      if (c.mark () == 0 && !locked (c))
+        {
+          if (c.size () > 1) detachClause (cr);
+          c.mark (1);
+          if (verbosity >= 2) printf ("-");
+          continue;
+        }
+      // -- if current clause is not core or already present, continue
+      if (c.core () == 0 || c.mark () == 0) 
+        {
+          if (verbosity >= 2) printf ("-");
+          continue;
+        }
+      
+      
+      if (verbosity >= 2) printf ("v");
+      
+      // -- at least one literal must be undefined
+      assert (value (c[0]) == l_Undef);
+
+      if (!c.part ().singleton ())
+        {
+          Range lemma_part;
+          
+          if (verbosity >= 3) printf ("interpolate: impure learnt clause\n");
+          newDecisionLevel (); // decision level 1
+          for (int j = 0; j < c.size (); ++j) 
+            {
+              enqueue (~c[j]);
+              lemma_part.join (partInfo [var (c[j])]);
+            }
+          
+          newDecisionLevel (); // decision level 2
+          CRef p = propagate (true);
+          assert (p != CRef_Undef);
+          // -- XXX Here can run analyze() to rebuild the resolution
+          // -- proof, extract interpolants, etc.
+          // -- trail at decision level 0 is implied by the database
+          // -- trail at decision level 1 are the decision forced by the clause
+          // -- trail at decision level 2 is derived from level 1
+          
+          // Analyze and interpolate
+          if (lemma_part.max () <= 1)
+            {
+              if (verbosity >= 3) printf ("Got A clause to interpolate\n");
+              cr = purifyClause (p, cr);
+              // -- undelete c, it is virtually replaced by ca[cr]
+              c.mark (0);
+              if (verbosity >= 4)
+                {
+                  printClause (c);
+                  printf ("Interpolated into\n");
+                  printClause (ca [cr]);
+                }
+            }
+          else
+            {
+              if (verbosity >= 3) 
+                printf ("Got B clause to analyze and interpolate:\n");
+              analyzeItp (p, itp);
+            }
+
+          // undo
+          cancelUntil (0);
+        }
+
+      // cr may have changed, so we get a new reference to it
+      // from this point on, 'c' is invalid and 'nc' should be used instead
+      Clause &nc = ca [cr];
+      // -- undelete the clause and attach it to the database
+      nc.mark (0);
+      // -- if unit clause, add to trail and propagate
+      if (nc.size () <= 1 || value (nc[1]) == l_False) 
+        {
+          //assert (nc.size () == 1 && "Remove this assert");
+#ifndef NDEBUG
+          if (nc.size () > 1)
+            for (int i = 1; i < nc.size (); ++i)
+              assert (value (nc[i]) == l_False);
+#endif
+          uncheckedEnqueue (nc[0], cr);
+          confl = propagate (true);
+          itpTrail ();
+          // -- if got a conflict at level 0, bail out
+          if (confl != CRef_Undef) break;
+        }
+      else attachClause (cr);
+    }
+
+  if (verbosity >= 2)
+    {
+      printf ("\n");
+      fflush (stdout);
+    }
+
+  assert (confl != CRef_Undef);
+  Clause &cc = ca[confl];
+  if (verbosity >= 3) printf ("Analyzing empty clause\n");
+  if (cc.part ().max () <= 1)
+    {
+      confl = purifyClause (confl);
+      if (verbosity >= 3) printf ("ITP CLS (3): %d\n", confl);
+      itp.push (confl);
+    }
+  else
+    {
+      for (int i = 0; i < cc.size (); ++i)
+        {
+          Var x = var (cc[i]);
+          if (ca [reason (x)].part ().max () <= 1)
+            {
+              if (verbosity >= 3)
+                printf ("ITP CLS (2): %d\n", reason (x));
+              itp.push (reason (x));
+            }
+        }
+    }
+  
+  if (confl != CRef_Undef) printf ("Interpolate was successful\n");
+}
+
+
+void Solver::itpTrail ()
+{
+  if (verbosity >= 3) printf ("itpTrail\n");
+  if (phead >= trail.size ()) return;
+
+  for (int i = phead; i < trail.size (); ++i)
+    {
+      Var x = var (trail [i]);
+      assert (level (x) == 0);
+      CRef cr = reason (x);
+      Clause *c = ca.lea (cr);
+      
+      if (!c->core ()) continue;
+      
+      /** core clause **/
+
+      // pure unit literal. it is its own reason
+      if (trail_part [x].singleton ())
+        {
+          if (c->size () >= 1)
+            {
+              if (verbosity >= 3) printf ("Fixing pure unit\n");
+              add_tmp.clear ();
+              add_tmp.push ((*c)[0]);
+              cr = ca.alloc (add_tmp, c->learnt ());
+              bool core = c->core ();
+              c = ca.lea (cr);
+              c->part (trail_part [x]);
+              c->mark (0);
+              c->core (core);
+              vardata [x].reason = cr;
+            }
+        }
+      else if (c->part ().max () <= 1)
+        {
+          if (verbosity >= 3) 
+            printf ("itpTrail: part0 clause: %d, sz:%d\n", cr, c->size ());
+
+          add_tmp.clear ();
+          pure_todo.clear ();
+          add_tmp.push ((*c)[0]);
+          bool dirty = false;
+          
+          for (int j = 1; j < c->size (); j++)
+            {
+              Var y = var ((*c)[j]);
+              if (pure_seen [y]) continue;
+
+              if (ca [reason (y)].part ().max () > 1)
+                {
+                  assert (!partInfo [y].singleton ());
+                  pure_seen [y] = 1;
+                  add_tmp.push ((*c)[j]);
+                }
+              else if (trail_part [y].singleton ())
+                {
+                  assert (trail_part [y].max () <= 1);
+                  dirty = true;
+                  continue;
+                }
+              else // part0 impure , resolve with reason
+                {
+                  pure_seen [y] = 1;
+                  dirty = true;
+                  pure_todo.push ((*c)[j]); // store, to reset pure_seen later
+                  CRef rr = reason (y);
+                  Clause &r = ca [rr];
+                  for (int k = 1; k < r.size (); ++k)
+                    if (!pure_seen [var (r[k])])
+                      add_tmp.push (r[k]);
+                }
+            }
+          
+          for (int j = 0; j < add_tmp.size (); ++j)
+            pure_seen [var (add_tmp [j])] = 0;
+          
+          if (dirty)
+            {
+              for (int j = 0; j < pure_todo.size (); ++j)
+                pure_seen [var (pure_todo [j])] = 0;
+              pure_todo.clear ();
+
+              if (verbosity >= 3) printf ("itpTrail: purify part0 reason\n");
+              cr = ca.alloc (add_tmp, c->learnt ());
+              c = ca.lea (cr);
+              c->core (1);
+              c->mark (0);
+              c->part (Range (1));
+              vardata[x].reason = cr;
+              add_tmp.clear ();
+            }
+          else
+            if (verbosity >= 3) 
+              printf ("itpTrail: part0 clause already pure\n");
+        }
+      else 
+        {
+          if (verbosity >= 3) 
+            printf ("itpTrail: part1 clause: %d, sz:%d, core:%d, pure=%d, learnt=%d\n", 
+                    cr, c->size (), c->core (), c->part ().singleton (), c->learnt ());
+
+          assert (c->part ().max () > 1);
+          assert (c->core ());
+          for (int j = 1; j < c->size (); ++j)
+            {
+              Var y = var ((*c)[j]);
+              assert (reason(y) != CRef_Undef);
+#ifndef NDEBUG
+              if (!ca [reason (y)].core ())
+                {
+                  printf ("\nNot in core var: %d reason %d\n", y, reason (y));
+                  printf ("Main clause: ");
+                  printClause (*c);
+                }
+              
+#endif
+              assert (ca [reason (y)].core ());
+              
+              if (ca [reason (y)].part ().max () <= 1)
+                {
+                  assert (!partInfo [y].singleton ());
+                  if (verbosity >= 3) printf ("ITP CLS (4): %d\n", reason (y));
+                  itp.push (reason (y));
+                }
+            }    
+        }
+    }
+  
+  phead = trail.size ();
+}
+
+CRef Solver::purifyClause (CRef rr, CRef cls)
+{
+  assert (rr != CRef_Undef);
+  Clause &rc = ca[rr];
+  
+  assert (rc.size () > 0);
+  assert (value (rc[0]) == l_True || value (rc[0]) == l_False);
+  
+  bool dirty = false;
+  
+  add_tmp.clear ();
+  pure_todo.clear ();
+
+  int cls_cnt = 0;
+  if (cls != CRef_Undef)
+    {
+      Clause &lc = ca[cls];
+      cls_cnt = lc.size ();
+      for (int i = 0; i < lc.size (); ++i)
+        {
+          assert (level (var (lc [i])) == 1);
+          add_tmp.push (lc [i]);
+        }
+    }
+  
+
+  CRef confl = rr;
+  Lit p = value (rc[0]) == l_True ? rc [0] : lit_Undef;
+  if (p != lit_Undef) 
+    {
+      if (cls == CRef_Undef) add_tmp.push (rc[0]);
+      else cls_cnt--;
+    }
+  
+
+  if (p == lit_Undef && verbosity >= 2) printf ("Purifying conflict\n");
+
+  int index = trail.size () - 1;
+  int pathC = 0;
+  Range part = rc.part ();
+  
+  
+  while (true)
+    {
+      assert (confl != CRef_Undef);
+      Clause &c = ca[confl];
+      if (verbosity >= 4)
+        {
+          printf ("Purify Reason Processing: part (%d, %d): ", 
+                  c.part ().min (), c.part ().max ());
+          printClause (c);
+        }
+      
+      part.join (c.part ());
+      for (int i = (p == lit_Undef ? 0 : 1); 
+           part.max () <= rc.part ().max () && i < c.size (); ++i)
+        {
+          Lit q = c[i];
+          Var x = var (q);
+          if (pure_seen [x]) continue;
+          
+          pure_seen [x] = 1;
+          if (level (x) == 0) 
+            {
+              dirty = true;
+              pure_todo.push (q);
+            }
+          else if (level (x) == 1) 
+            {
+              if (cls == CRef_Undef)
+                add_tmp.push (q);
+              else
+                cls_cnt--;
+            }
+          else
+            {
+              assert (level (x) == 2);
+              dirty = true;
+              pathC++;
+            }
+        }
+      if (part.max () > rc.part ().max ()) 
+        {
+          assert (value (~p) == l_False);
+          add_tmp.push (~p);
+          pure_seen [var (p)] = 1;
+          part = rc.part ();
+        }
+      
+      if (pathC <= 0) break;
+      while (!pure_seen [var (trail [index--])]);
+      
+      p = trail [index + 1];
+      confl = reason (var (p));
+      pure_seen [var (p)] = 0;
+      pathC--;
+    }
+  
+  assert (cls_cnt == 0 && "Missed some original literals");
+  for (int i = 0; i < pure_todo.size (); ++i)
+    pure_seen [var (pure_todo [i])] = 0;
+  
+  assert (pure_todo.size () <= 0 || dirty);
+  
+  // -- process level 0 literals
+  for (int i = 0; i < pure_todo.size (); ++i)
+    {
+      assert (value (pure_todo [i]) == l_False);
+      Var x = var (pure_todo [i]);
+      if (pure_seen [x]) continue;
+
+      pure_seen [x] = 1;
+      if (trail_part [x].max () <= rc.part ().max ()) continue;
+      else if (ca [reason (x)].part ().max () > rc.part ().max ())
+        {
+          assert (partInfo [x].max () > rc.part ().max () && 
+                  "x is not shared");
+          add_tmp.push (pure_todo [i]);
+        }
+      
+      else // resolve with shared reason of x
+        {
+          CRef xcr = reason (x);
+          assert (xcr != CRef_Undef);
+          Clause &xc = ca[xcr];
+          part.join (xc.part ());
+          for (int j = 1; j < xc.size (); j++)
+            if (!pure_seen [var (xc [j])]) 
+              {
+                pure_seen [var (xc [j])] = 1;
+                assert (value (xc[j]) == l_False);
+                add_tmp.push (xc [j]);
+              }
+        } 
+    }
+  for (int i = 0; i < add_tmp.size (); ++i) 
+    pure_seen [var (add_tmp [i])] = 0;
+  for (int i = 0; i < pure_todo.size (); ++i)
+    pure_seen [var (pure_todo [i])] = 0;
+  
+  if (!dirty) return rr;
+  
+  CRef res = ca.alloc (add_tmp, true);
+  ca [res].part (part);
+  ca [res].mark (1);
+
+  if (cls != CRef_Undef)
+    ca [res].core (ca [cls].core ());
+  
+  return res;
+}
+
+void Solver::analyzeItp (CRef confl, vec<CRef> &out_itp)
+{
+  Lit p = lit_Undef;
+  int pathC = 0;
+  int index = trail.size () - 1;
+  
+  while (true)
+    {
+      assert (confl != CRef_Undef);
+      Clause *c = ca.lea (confl);
+
+      // if part0 clause, purify (if necessary) and add to the interpolant
+      if (c->part ().max () <= 1)
+        {
+          if (verbosity >= 4)
+            {
+              printf ("Purifying in analyzeItp: %d\n", confl);
+              printClause (*c);
+            }
+          // -- purify to remove any A-local variables that might be
+          // -- in the clause
+          confl = purifyClause (confl);
+          c = ca.lea (confl);
+          if (verbosity >= 4)
+            {
+              printf ("After pure: %d: ", confl);
+              printClause (*c);
+            }
+
+          assert (confl != CRef_Undef);
+          if (verbosity >= 3) printf ("ITP CLS (1): %d\n", confl);
+          out_itp.push (confl);
+          // -- can mark confl as pure part1 at this point
+        }
+      
+      for (int j = (p == lit_Undef ? 0 : 1); j < c->size (); ++j)
+        {
+          Lit q = (*c)[j];
+          if (!seen [var (q)] && level (var (q)) > 0)
+            if (level (var(q)) >= decisionLevel ())
+              {
+                seen [var (q)] = 1;
+                pathC++;
+              }
+        }
+
+      if (pathC <= 0) break;          
+      while (!seen [var (trail [index--])]);
+          
+      p = trail [index + 1];
+      confl = reason (var (p));
+      seen [var (p)] = 0;
+      pathC--;
+      
+    }
+}
+
+
 
 //=================================================================================================
 // Minor methods:
@@ -396,6 +893,7 @@ Var Solver::newVar(bool sign, bool dvar)
     //activity .push(0);
     activity .push(rnd_init_act ? drand(random_seed) * 0.00001 : 0);
     seen     .push(0);
+    pure_seen.push (0);
     polarity .push(sign);
     decision .push();
     trail    .capacity(v+1);
