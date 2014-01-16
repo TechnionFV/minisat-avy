@@ -433,14 +433,17 @@ void Solver::interpolate ()
 
       if (!c.part ().singleton ())
         {
-          Range lemma_part;
+          // smallest (upper) partition used by c
+          int min_part = INT_MAX;
           
           if (verbosity >= 3) printf ("interpolate: impure learnt clause\n");
           newDecisionLevel (); // decision level 1
           for (int j = 0; j < c.size (); ++j) 
             {
-              enqueue (~c[j]);
-              lemma_part.join (partInfo [var (c[j])]);
+              assert (value (c[j]) == l_Undef);
+              uncheckedEnqueue (~c[j]);
+              if (min_part > partInfo[var (c[j])].max ())
+                min_part = partInfo[var (c[j])].max ();
             }
           
           newDecisionLevel (); // decision level 2
@@ -451,9 +454,12 @@ void Solver::interpolate ()
           // -- trail at decision level 0 is implied by the database
           // -- trail at decision level 1 are the decision forced by the clause
           // -- trail at decision level 2 is derived from level 1
-          
+
+          assert (min_part >= 1);
+          assert (min_part <= 2);
+
           // Analyze and interpolate
-          if (lemma_part.max () <= 1)
+          if (min_part <= 1)
             {
               if (verbosity >= 3) printf ("Got A clause to interpolate\n");
               cr = purifyClause (p, cr);
