@@ -1166,7 +1166,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
         seen[var(p)] = 0;
         pathC--;
 
-    }while (pathC > 0 || (partInfo [var (p)].max () < last_dec_part));
+    }while (pathC > 0 || (log_proof && partInfo [var (p)].max () < last_dec_part));
     out_learnt[0] = ~p;
 
     // -- process A-queue
