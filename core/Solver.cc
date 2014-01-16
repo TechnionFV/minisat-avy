@@ -435,17 +435,25 @@ void Solver::interpolate ()
         {
           // smallest (upper) partition used by c
           int min_part = INT_MAX;
+          int max_min = 0;
           
-          if (verbosity >= 3) printf ("interpolate: impure learnt clause\n");
+          if (verbosity >= 3) 
+            printf ("interpolate: impure learnt clause: %d\n", cr);
           newDecisionLevel (); // decision level 1
           for (int j = 0; j < c.size (); ++j) 
             {
               assert (value (c[j]) == l_Undef);
               uncheckedEnqueue (~c[j]);
+              
               if (min_part > partInfo[var (c[j])].max ())
                 min_part = partInfo[var (c[j])].max ();
+#ifndef NDEBUG
+              if (max_min < partInfo [var (c[j])].min ())
+                max_min = partInfo [var (c[j])].min ();
+#endif
             }
-          
+
+          assert (max_min <= min_part);
           newDecisionLevel (); // decision level 2
           CRef p = propagate (true);
           assert (p != CRef_Undef);
@@ -462,12 +470,12 @@ void Solver::interpolate ()
           if (min_part <= 1)
             {
               if (verbosity >= 3) printf ("Got A clause to interpolate\n");
+              if (verbosity >= 4) printClause (c);
               cr = purifyClause (p, cr);
               // -- undelete c, it is virtually replaced by ca[cr]
               c.mark (0);
               if (verbosity >= 4)
                 {
-                  printClause (c);
                   printf ("Interpolated into\n");
                   printClause (ca [cr]);
                 }
@@ -1110,7 +1118,7 @@ void Solver::analyze(CRef confl, vec<Lit>& out_learnt, int& out_btlevel,
     // -- last decision
     Var last_dec = var (trail [trail_lim.last ()]);
     int last_dec_part = partInfo [last_dec].max ();
-    
+
     // Generate conflict clause:
     //
     out_learnt.push();      // (leave room for the asserting literal)
