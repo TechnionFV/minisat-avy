@@ -28,14 +28,12 @@ using namespace Minisat;
 //=================================================================================================
 // Options:
 
-#ifndef NDEBUG
 static void printClause (Clause const &c)
 {
   for (int i = 0; i < c.size (); ++i)
     printf ("%s%d ", sign (c[i]) ? "-" : "", var (c[i]));
   printf ("\n");
 }
-#endif 
 
 static const char* _cat = "CORE";
 
@@ -452,7 +450,18 @@ void Solver::interpolate ()
                 max_min = partInfo [var (c[j])].min ();
 #endif
             }
-
+          
+#ifndef NDEBUG
+          if (max_min > min_part)
+            {
+              printClause (c);
+              for (int j = 0; j < c.size (); ++j)
+                printf ("var %d, part (%d, %d)\n", var (c[j]), 
+                        partInfo [var (c[j])].min (),
+                        partInfo [var (c[j])].max ());
+            }
+          
+#endif          
           assert (max_min <= min_part);
           newDecisionLevel (); // decision level 2
           CRef p = propagate (true);
@@ -474,6 +483,7 @@ void Solver::interpolate ()
               cr = purifyClause (p, cr);
               // -- undelete c, it is virtually replaced by ca[cr]
               c.mark (0);
+
               if (verbosity >= 4)
                 {
                   printf ("Interpolated into\n");
