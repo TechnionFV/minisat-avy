@@ -35,7 +35,7 @@ void Minisat::parseOptions(int& argc, char** argv, bool strict)
                 printUsageAndExit(argc, argv, true);
         } else {
             bool parsed_ok = false;
-        
+
             for (int k = 0; !parsed_ok && k < Option::getOptionList().size(); k++){
                 parsed_ok = Option::getOptionList()[k]->parse(argv[i]);
 
@@ -45,8 +45,9 @@ void Minisat::parseOptions(int& argc, char** argv, bool strict)
             if (!parsed_ok)
                 if (strict && match(argv[i], "-"))
                     fprintf(stderr, "ERROR! Unknown flag \"%s\". Use '--%shelp' for help.\n", argv[i], Option::getHelpPrefixString()), exit(1);
-                else
+                else {
                     argv[j++] = argv[i];
+                }
         }
     }
 
@@ -88,4 +89,3 @@ void Minisat::printUsageAndExit (int argc, char** argv, bool verbose)
     fprintf(stderr, "\n");
     exit(0);
 }
-
