@@ -187,11 +187,11 @@ void SimpSolver::removeClause(CRef cr)
             updateElimHeap(var(c[i]));
             occurs.smudge(var(c[i]));
         }
-    
+
     unsigned loc;
     if (proofLogging () && proofLoc.has (cr, loc))
       proofLoc.remove (cr);
-    
+
     Solver::removeClause(cr);
 }
 
@@ -221,19 +221,19 @@ bool SimpSolver::strengthenClause (CRef cr, Lit l)
     ca[ncr].core (ca[cr].core ());
     ca[ncr].part (ca[cr].part ());
 
-    // -- if 'c' is already in the proof, replace it 
+    // -- if 'c' is already in the proof, replace it
     // -- in there by the duplicate
     unsigned loc;
-    if (proofLoc.has (cr, loc)) 
+    if (proofLoc.has (cr, loc))
     {
       proof [loc] = ncr;
       // -- 'c' is no longer in the proof
       proofLoc.remove (cr);
     }
   }
-  
+
   Clause &c = ca[cr];
-  
+
   // -- modify c
   if (c.size() == 2){
     detachClause (cr, true);
@@ -242,7 +242,7 @@ bool SimpSolver::strengthenClause (CRef cr, Lit l)
     Lit q = c[2];
     detachClause(cr, true);
     c.strengthen(l);
-    
+
     // -- if strengthen removed a watched literal, and the new
     // -- secondary watch is false, check for another literal to watch
     if (c[1] == q && value (c[1]) == l_False)
@@ -255,14 +255,14 @@ bool SimpSolver::strengthenClause (CRef cr, Lit l)
           break;
         }
     }
-    
+
     // ensure that first literal is l_Undef
     if (value (c[1]) == l_Undef)
     {
       Lit tmp = c[1];
       c[1] = c[0], c[0] = tmp;
     }
-    
+
     attachClause(cr);
   }
   remove(occurs[var(l)], cr);
@@ -274,14 +274,14 @@ bool SimpSolver::strengthenClause (CRef cr, Lit l)
     // -- mark new clause as deleted and place it in the proof to replace modified 'c'
     ca[ncr].mark (1);
     // -- log insertion of 'new' c
-    proof.push (cr); 
+    proof.push (cr);
     // mark location of 'c' in the proof
     proofLoc.insert (cr, proof.size () - 1);
     // -- log deletion of 'old' c
     proof.push (ncr);
   }
 
-  
+
   // -- remove a clause if it is satisfied already
   // XXX something breaks when remove sat unit clauses
   if ((value (c[0]) == l_True) ||
@@ -316,11 +316,12 @@ bool SimpSolver::merge(const Clause& _ps, const Clause& _qs, Var v, vec<Lit>& ou
     for (int i = 0; i < qs.size(); i++){
         if (var(qs[i]) != v){
             for (int j = 0; j < ps.size(); j++)
-                if (var(ps[j]) == var(qs[i]))
+                if (var(ps[j]) == var(qs[i])) {
                     if (ps[j] == ~qs[i])
                         return false;
                     else
                         goto next;
+                }
             out_clause.push(qs[i]);
         }
         next:;
@@ -350,11 +351,12 @@ bool SimpSolver::merge(const Clause& _ps, const Clause& _qs, Var v, int& size)
     for (int i = 0; i < qs.size(); i++){
         if (var(__qs[i]) != v){
             for (int j = 0; j < ps.size(); j++)
-                if (var(__ps[j]) == var(__qs[i]))
+                if (var(__ps[j]) == var(__qs[i])) {
                     if (__ps[j] == ~__qs[i])
                         return false;
                     else
                         goto next;
+                }
             size++;
         }
         next:;
@@ -461,20 +463,20 @@ bool SimpSolver::backwardSubsumptionCheck(bool verbose)
           if (c.mark())
             break;
           else if (!ca[cs[j]].mark() &&  cs[j] != cr && (subsumption_lim == -1 || ca[cs[j]].size() < subsumption_lim)){
-            
+
             if (satisfied (ca[cs[j]]))
             {
               removeClause (cs[j]);
               continue;
             }
-            
+
             Lit l = c.subsumes(ca[cs[j]]);
 
             if (l == lit_Undef)
               subsumed++, removeClause(cs[j]);
             else if (l != lit_Error){
               deleted_literals++;
-              
+
               CRef csj = cs[j];
               // AG: the result of strengthenClause is a new clause that replaced cs[j]
               // AG: partition of new clause is cs[j].part ().join (c.part ())
@@ -482,7 +484,7 @@ bool SimpSolver::backwardSubsumptionCheck(bool verbose)
                 return false;
 
               if (proofLogging ()) ca [csj].part ().join (ca[cr].part ());
-                    
+
 
               // Did current candidate get deleted from cs? Then check candidate at index j again:
               if (var(l) == best)
@@ -490,7 +492,7 @@ bool SimpSolver::backwardSubsumptionCheck(bool verbose)
             }
           }
         }
-        
+
     }
 
     return true;
@@ -526,7 +528,7 @@ bool SimpSolver::asymm(Var v, CRef cr)
           removeClause (cr);
           return true;
         }
-        
+
         asymm_lits++;
         /// AG: the result of strengthenClause is the new clause added to the proof
         /// AG: the new clause does not replace anything
@@ -538,7 +540,7 @@ bool SimpSolver::asymm(Var v, CRef cr)
         if (proofLogging ())
         {
           ca [cr].part ().join (totalPart);
-          /* 
+          /*
           ca [cr].part ().join (1);
           ca [cr].part ().join (currentPart);
           */
@@ -621,7 +623,7 @@ bool SimpSolver::eliminateVar(Var v)
 
     for (int i = 0; i < pos.size(); i++)
         for (int j = 0; j < neg.size(); j++)
-            if (merge(ca[pos[i]], ca[neg[j]], v, clause_size) && 
+            if (merge(ca[pos[i]], ca[neg[j]], v, clause_size) &&
                 (++cnt > cls.size() + grow || (clause_lim != -1 && clause_size > clause_lim)))
                 return true;
 
@@ -651,7 +653,7 @@ bool SimpSolver::eliminateVar(Var v)
           int nclauses = clauses.size ();
           // merged clause is join of partitions of pos[i] and neg[j]
           // AG: partition of the resolvent is join of partitions of pos[i] and neg[j]
-          if (merge(ca[pos[i]], ca[neg[j]], v, resolvent) && 
+          if (merge(ca[pos[i]], ca[neg[j]], v, resolvent) &&
               !addClause_(resolvent, part))
                 return false;
           if (proofLogging () && clauses.size () == nclauses + 1)
@@ -660,13 +662,13 @@ bool SimpSolver::eliminateVar(Var v)
             proofLoc.insert (clauses.last (), proof.size () - 1);
           }
         }
-    
+
     for (int i = 0; i < cls.size(); i++)
-        removeClause(cls[i]); 
+        removeClause(cls[i]);
 
     // Free occurs list for this variable:
     occurs[v].clear(true);
-    
+
     // Free watchers lists for this variable, if possible:
     if (watches[ mkLit(v)].size() == 0) watches[ mkLit(v)].clear(true);
     if (watches[~mkLit(v)].size() == 0) watches[~mkLit(v)].clear(true);
@@ -679,7 +681,7 @@ bool SimpSolver::eliminateVar(Var v)
 bool SimpSolver::substitute(Var v, Lit x)
 {
   assert (!proofLogging ());
-  
+
     assert(!frozen[v]);
     assert(!isEliminated(v));
     assert(value(v) == l_Undef);
@@ -689,7 +691,7 @@ bool SimpSolver::substitute(Var v, Lit x)
     eliminated[v] = true;
     setDecisionVar(v, false);
     const vec<CRef>& cls = occurs.lookup(v);
-    
+
     vec<Lit>& subst_clause = add_tmp;
     for (int i = 0; i < cls.size(); i++){
         Clause& c = ca[cls[i]];
@@ -742,7 +744,7 @@ bool SimpSolver::eliminate(bool turn_off_elim)
 
         gatherTouchedClauses();
         // printf("  ## (time = %6.2f s) BWD-SUB: queue = %d, trail = %d\n", cpuTime(), subsumption_queue.size(), trail.size() - bwdsub_assigns);
-        if ((subsumption_queue.size() > 0 || bwdsub_assigns < trail.size()) && 
+        if ((subsumption_queue.size() > 0 || bwdsub_assigns < trail.size()) &&
             !backwardSubsumptionCheck(true)){
             ok = false; goto cleanup; }
 
@@ -757,7 +759,7 @@ bool SimpSolver::eliminate(bool turn_off_elim)
         // printf("  ## (time = %6.2f s) ELIM: vars = %d\n", cpuTime(), elim_heap.size());
         for (int cnt = 0; !elim_heap.empty(); cnt++){
             Var elim = elim_heap.removeMin();
-            
+
             if (asynch_interrupt) break;
 
             if (isEliminated(elim) || value(elim) != l_Undef) continue;
@@ -808,7 +810,7 @@ bool SimpSolver::eliminate(bool turn_off_elim)
     }
 
     if (verbosity >= 1 && elimclauses.size() > 0)
-        printf("|  Eliminated clauses:     %10.2f Mb                                      |\n", 
+        printf("|  Eliminated clauses:     %10.2f Mb                                      |\n",
                double(elimclauses.size() * sizeof(uint32_t)) / (1024*1024));
 
     return ok;
@@ -857,14 +859,14 @@ void SimpSolver::garbageCollect()
 {
     // Initialize the next region to a size corresponding to the estimated utilization degree. This
     // is not precise but should avoid some unnecessary reallocations for the new region:
-    ClauseAllocator to(ca.size() - ca.wasted()); 
+    ClauseAllocator to(ca.size() - ca.wasted());
 
     cleanUpClauses();
     to.extra_clause_field = ca.extra_clause_field; // NOTE: this is important to keep (or lose) the extra fields.
     relocAll(to);
     Solver::relocAll(to);
     if (verbosity >= 2)
-        printf("|  Garbage collection:   %12d bytes => %12d bytes             |\n", 
+        printf("|  Garbage collection:   %12d bytes => %12d bytes             |\n",
                ca.size()*ClauseAllocator::Unit_Size, to.size()*ClauseAllocator::Unit_Size);
     to.moveTo(ca);
 }
