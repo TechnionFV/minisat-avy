@@ -987,6 +987,7 @@ Var Solver::newVar(bool sign, bool dvar)
     activity .push(rnd_init_act ? drand(random_seed) * 0.00001 : 0);
     seen     .push(0);
     polarity .push(sign);
+    selector .push(0);
     decision .push();
     trail    .capacity(v+1);
     setDecisionVar(v, dvar);
