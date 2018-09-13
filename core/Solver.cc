@@ -443,7 +443,7 @@ void Solver::replay (ProofVisitor& v, vec<CRef>* pOldProof)
       // -- except for locked and core clauses
       if (c.mark() == 0)
       {
-    	  if (c.core() && c.learnt())
+    	  if (c.core() /*&& c.learnt()*/)
     	  {
     		  // If it is core, we do not delete it.
     		  continue;
@@ -667,6 +667,9 @@ void Solver::replay (ProofVisitor& v, vec<CRef>* pOldProof)
         ca[cr].mark(1);
         ca[cr].core (0);
         cancelUntil (0);
+        // cr is a duplicate of p, updated confl_assumps
+        if (confl_assumps == cr) confl_assumps = p;
+
       }
     }
 
@@ -727,8 +730,8 @@ void Solver::replay (ProofVisitor& v, vec<CRef>* pOldProof)
             assert (c.mark() == 1);
             assert(c.core() == 0 || satisfied(c));
         }
-        else
-            assert(false);
+        // else
+        //     assert(false);
       }
       ca[proof[i]].core(0);
     }
@@ -741,6 +744,13 @@ void Solver::replay (ProofVisitor& v, vec<CRef>* pOldProof)
               if (ca[learnts[i]].mark() == 0)
                   learnts[j++] = learnts[i];
     learnts.shrink(i-j);
+
+    // Remove all clauses that are deleted
+    for (i=0, j=0; i < clauses.size(); i++) {
+        if (ca[clauses[i]].mark() == 0)
+            clauses[j++] = clauses[i];
+    }
+    clauses.shrink(i-j);
 
     if (pOldProof != NULL)
         proof.moveTo(*pOldProof);
