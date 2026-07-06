@@ -1931,10 +1931,28 @@ void Solver::toDimacs(FILE* f, const vec<Lit>& assumps)
                     mapVar(var(c[j]), map, max);
         }
 
+    // -- Unit clauses asserted at decision level 0 live on the trail, not
+    // -- in `clauses` (addClause enqueues units directly). Emit them so the
+    // -- dumped formula includes facts such as the initial-state units;
+    // -- without them the dump is strictly weaker than what solve() sees.
+    int nTop = (trail_lim.size() == 0) ? trail.size() : trail_lim[0];
+    for (int i = 0; i < nTop; i++)
+        mapVar(var(trail[i]), map, max);
+
     // Assumptions are added as unit clauses:
-    cnt += assumps.size();
+    cnt += nTop + assumps.size();
+
+    // -- map assumption variables before writing the header, so that `max`
+    // -- accounts for assumption variables that do not occur in any clause;
+    // -- otherwise they would be emitted with an id exceeding the declared
+    // -- variable count and produce an invalid DIMACS file.
+    for (int i = 0; i < assumps.size(); i++)
+        mapVar(var(assumps[i]), map, max);
 
     fprintf(f, "p cnf %d %d\n", max, cnt);
+
+    for (int i = 0; i < nTop; i++)
+        fprintf(f, "%s%d 0\n", sign(trail[i]) ? "-" : "", mapVar(var(trail[i]), map, max)+1);
 
     for (int i = 0; i < assumps.size(); i++){
         assert(value(assumps[i]) != l_False);
